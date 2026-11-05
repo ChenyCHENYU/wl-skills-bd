@@ -69,6 +69,8 @@ SIT 不要求每个只读步骤重复审批，也不为无风险信息重复造�
 
 ## 变更记录
 
+混合 contractRoots 中的台账、API/集成协议和历史快照，可用 `.wl-skills-bd/source-documents.json` 显式登记类型、owner/sourceRef 与状态。历史文档需要存在的 currentRef；当前实体契约不能改标签隐藏，未知/损坏输入继续阻断。详见 [当前事实与历史文档](../guides/integration-failure-contracts.md)。
+
 - 2026-09-19 v0.27：新增 `is_`/`isXxx` 命名禁令，需求镜像告警、契约与 DDL 新增强阻断，默认软删字段收敛为 `DELETE_FLAG/deleteFlag`。
 - 2026-08-31 v0.23：新增契约类型分流、字段影响证据、所有权和迁移链门禁。
 - 2026-08-22 v0.20：将数据库基线复用、扩展登记、字段全属性/顺序门禁和环境分级流程固化为阻断规范。

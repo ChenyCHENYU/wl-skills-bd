@@ -27,6 +27,7 @@ const TEMPLATE_MAP = Object.freeze({
   ControllerTest: "ControllerTest.java.tmpl",
   OperationRequestDTO: "OperationRequestDTO.java.tmpl",
   DdlPreview: "DdlPreview.md.tmpl",
+  IntegrationProtocolContractTest: "IntegrationProtocolContractTest.java.tmpl",
 });
 
 const validateTool = {

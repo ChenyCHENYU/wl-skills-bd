@@ -26,6 +26,7 @@
 | `ControllerTest.java.tmpl` | Controller 协议测试 | unit-test-gen | standards/14 + ApiResult 2000 |
 | `OperationRequestDTO.java.tmpl` | 批量/审批/状态机强类型请求 | entity/service-codegen | standards/04/07 + 输入边界 |
 | `DdlPreview.md.tmpl` | DDL 风险、审批、验证与恢复评审报告 | db-migration | standards/12/21 |
+| `IntegrationProtocolContractTest.java.tmpl` | 非幂等两步协议、回执丢失与重复副作用契约测试 | integration-adapter/unit-test-gen | 项目具体子类连接真实适配器；抽象模板本身不执行测试 |
 
 ## 填空变量约定
 

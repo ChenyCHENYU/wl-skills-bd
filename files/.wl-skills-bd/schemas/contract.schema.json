@@ -420,6 +420,7 @@
         "contractRef": { "type": "string", "minLength": 1, "maxLength": 300 },
         "identityId": { "$ref": "#/$defs/stableId" },
         "orderingKey": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+        "behavior": { "$ref": "integration-behavior.schema.json" },
         "retry": {
           "type": "object",
           "additionalProperties": false,

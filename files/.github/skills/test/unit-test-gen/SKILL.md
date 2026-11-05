@@ -38,6 +38,8 @@ metadata:
 
 ## 约束
 
+外部多步骤写、主事务与 Outbox、平台异常或自定义 Mapper 改动，按 [失败场景与真实边界回归](../../../guides/integration-failure-contracts.md) 选择测试。状态型 stub 应模拟远端已执行但回执丢失；不要只 mock 成功响应。真实 Spring/平台 handler、事务代理和 XML 回归按改动边界建立，H2 不替代方言验证。可继承的协议模板必须有连接真实适配器的具体子类，零测试不能通过执行证据校验。
+
 - Java 8、JUnit 5、Mockito、AssertJ；
 - 测试类 `{被测类}Test`，方法 `should_{result}_when_{condition}`；
 - 不依赖真实外网、生产数据、共享状态或执行顺序；

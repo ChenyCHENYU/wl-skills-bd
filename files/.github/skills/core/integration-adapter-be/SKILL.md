@@ -34,6 +34,8 @@ wl-skills-bd review run --module <module> --json
 
 按项目描述符核对契约 integrationId、依赖、配置、Producer/Consumer、测试及项目要求的能力标记，输出 `declared → dependency → configured → wired → tested → runtime-evidenced` 成熟度。
 
+新增外部写、排查协议前提或需要执行证据时，读取 [集成失败场景与交付证据](../../../guides/integration-failure-contracts.md)。从实际协议声明 `integrations[].behavior`，不靠报错文案猜部署原因；非幂等写结果未知时先核验，不重放整条链。旧配置的 `tested` 是静态标记；严格模式用 binding `verification` / 方向 `requireExecution` 核对 JUnit、场景和当前输入指纹，不能将 `ready` 描述成已实连。
+
 ## 受控实现
 
 只有描述符提供项目内模板和 recipe 时才能生成：

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "documents": [
+    {
+      "path": "docs/contracts/db/field-ledger.json",
+      "kind": "ledger",
+      "status": "current",
+      "owner": "project-data-team",
+      "sourceRef": "批准的字段治理台账"
+    },
+    {
+      "path": "docs/contracts/db/history/schema-before.json",
+      "kind": "snapshot",
+      "status": "superseded",
+      "owner": "project-data-team",
+      "sourceRef": "已归档的历史结构",
+      "currentRef": "docs/contracts/db/order/wl-contract.json"
+    }
+  ]
+}

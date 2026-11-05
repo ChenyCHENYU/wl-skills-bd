@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agile-team.example/schemas/integration-behavior.schema.json",
+  "title": "Integration preconditions, effects and failure scenarios",
+  "type": "object", "additionalProperties": false,
+  "required": ["sourceRef", "steps", "scenarios"],
+  "properties": {
+    "sourceRef": { "$ref": "#/$defs/text" },
+    "steps": {
+      "type": "array", "minItems": 1, "maxItems": 50,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "operation", "after", "effect", "idempotency", "onUnknown", "preconditions", "successEvidence"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" }, "operation": { "$ref": "#/$defs/text" },
+          "after": { "type": "array", "maxItems": 50, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+          "effect": { "enum": ["read", "write"] },
+          "idempotency": { "enum": ["idempotent", "non-idempotent", "unknown"] },
+          "onUnknown": { "enum": ["reconcile", "stop", "retry"] },
+          "preconditions": { "$ref": "#/$defs/strings" },
+          "successEvidence": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "$ref": "#/$defs/text" } }
+        }
+      }
+    },
+    "payload": {
+      "type": "object", "additionalProperties": false,
+      "required": ["encoding", "maxBytes", "storageMaxBytes", "maxRecords"],
+      "properties": {
+        "encoding": { "const": "UTF-8" },
+        "maxBytes": { "type": "integer", "minimum": 1, "maximum": 1073741824 },
+        "storageMaxBytes": { "type": "integer", "minimum": 1, "maximum": 1073741824 },
+        "maxRecords": { "type": "integer", "minimum": 1, "maximum": 1000000 }
+      }
+    },
+    "quantities": {
+      "type": "array", "maxItems": 100,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["field", "unit", "scale"],
+        "properties": { "field": { "$ref": "#/$defs/text" }, "unit": { "$ref": "#/$defs/text" }, "scale": { "type": "integer", "minimum": 0, "maximum": 18 } }
+      }
+    },
+    "fields": {
+      "type": "array", "maxItems": 100,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["field", "maxChars", "storageMaxChars"],
+        "properties": { "field": { "$ref": "#/$defs/text" }, "maxChars": { "type": "integer", "minimum": 1 }, "storageMaxChars": { "type": "integer", "minimum": 1 } }
+      }
+    },
+    "time": {
+      "type": "object", "additionalProperties": false, "required": ["field", "formats", "timezone"],
+      "properties": {
+        "field": { "$ref": "#/$defs/text" }, "timezone": { "$ref": "#/$defs/text" },
+        "formats": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["iso8601", "local-datetime", "epoch-millis", "epoch-seconds"] } }
+      }
+    },
+    "mappings": {
+      "type": "array", "maxItems": 100,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["field", "owner", "sourceRef", "unknown"],
+        "properties": {
+          "field": { "$ref": "#/$defs/text" }, "owner": { "$ref": "#/$defs/text" }, "sourceRef": { "$ref": "#/$defs/text" },
+          "unknown": { "enum": ["reject", "pending", "approved-default"] }, "defaultValue": { "$ref": "#/$defs/text" }, "approvalRef": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "scenarios": {
+      "type": "array", "minItems": 1, "maxItems": 200,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "kind", "description"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" }, "description": { "$ref": "#/$defs/text" },
+          "kind": { "enum": ["happy-path", "precondition-failure", "unknown-result", "duplicate", "partial", "boundary", "isolation"] }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,63}$" },
+    "text": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" },
+    "strings": { "type": "array", "maxItems": 50, "uniqueItems": true, "items": { "$ref": "#/$defs/text" } }
+  }
+}

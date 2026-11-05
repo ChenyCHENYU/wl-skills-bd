@@ -1,0 +1,20 @@
+{
+  "sourceRef": "EXAMPLE-PROTOCOL-REPLACE-WITH-APPROVED-CONTRACT",
+  "steps": [
+    { "id": "reserve", "operation": "项目批准的预留接口", "after": [], "effect": "write", "idempotency": "non-idempotent", "onUnknown": "reconcile", "preconditions": ["真实业务单号、库存定位键和单位已经核对"], "successEvidence": ["本单预留余额已确认"] },
+    { "id": "consume", "operation": "项目批准的耗用接口", "after": ["reserve"], "effect": "write", "idempotency": "non-idempotent", "onUnknown": "reconcile", "preconditions": ["本单预留数量满足本次耗用，不能使用其他单的预留"], "successEvidence": ["真实出库回执及剩余余额一致"] }
+  ],
+  "quantities": [{ "field": "details.quantity", "unit": "kg（示例，须按项目契约替换）", "scale": 3 }],
+  "payload": { "encoding": "UTF-8", "maxBytes": 262144, "storageMaxBytes": 1048576, "maxRecords": 500 },
+  "fields": [{ "field": "description", "maxChars": 100, "storageMaxChars": 100 }],
+  "time": { "field": "updatedAt", "formats": ["epoch-millis"], "timezone": "Asia/Shanghai" },
+  "mappings": [{ "field": "organization", "owner": "project-master-data-team", "sourceRef": "APPROVED-ORGANIZATION-CONTRACT", "unknown": "pending" }],
+  "scenarios": [
+    { "id": "successful-consumption", "kind": "happy-path", "description": "预留和耗用均成功，核对真实余额" },
+    { "id": "reservation-rejected", "kind": "precondition-failure", "description": "预留失败时耗用调用次数为零" },
+    { "id": "receipt-lost", "kind": "unknown-result", "description": "远端已执行但回执丢失，先核验且不重放非幂等写" },
+    { "id": "same-request", "kind": "duplicate", "description": "同一业务请求重复到达不重复预留或扣减" },
+    { "id": "quantity-and-payload-boundaries", "kind": "boundary", "description": "数量精度、UTF-8字节、字段长度和时间格式边界" },
+    { "id": "organization-isolation", "kind": "isolation", "description": "不借用其他组织的库存、预留或主数据归属" }
+  ]
+}

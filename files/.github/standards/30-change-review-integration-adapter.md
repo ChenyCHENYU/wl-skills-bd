@@ -6,7 +6,7 @@
 
 | 层 | 事实源 | 边界 |
 |---|---|---|
-| 事实 | Git diff、B1~B31、Maven POM、JaCoCo XML、项目证据文件 | 只采集可复现事实，不猜业务语义 |
+| 事实 | Git diff、B1~B32、Maven POM、JaCoCo/JUnit XML、项目证据文件 | 只采集可复现事实，不猜业务语义 |
 | 策略 | `quality-gate.json`、`integration-adapters.json`、`quality-assertions.json`、`supply-chain.json` | 由项目/平台团队维护并明确 owner/sourceRef |
 | 动作 | review、适配实现 plan、精确修复 plan | 写操作必须 planHash、确认、备份、复验和失败回滚 |
 
@@ -49,6 +49,10 @@ BD 不内置平台 Producer/Consumer API。平台描述符声明：
 双向绑定必须由双向契约证明，且 Producer/Consumer 两侧源码标记都命中；单向契约不得冒充双向。运行证据文件不得为空，平台可通过 `runtimeEvidenceAnyOf` 要求部署号、观测时间等真实标记。
 
 每一阶段只在描述符要求且事实命中时通过。BD 不读取 Nacos 服务端、不连接 Broker、不把 Outbox/Inbox 内核误报为外部 Transport。
+
+旧配置的 `tested` 保持静态标记含义，输出 `evidenceLevel=static-markers`；注释不作为接线证据。项目可用 `requireExecution` / binding `verification` 启用 JUnit、场景及当前输入指纹校验，只有执行证据一致才通过严格模式；`runtime-evidenced` 的字面标记仍不代表远程实连。
+
+协议前提、顺序、单位、容量、未知结果和最小真实边界回归，按 [集成失败场景与交付证据](../guides/integration-failure-contracts.md) 声明。`delivery-policy.json` 是项目选择的交付策略，review 核对激活 profile、实际 Maven 目标、目标 Java、JUnit、完整输入清单及产物指纹；不执行构建/部署。未配置如实显示，执行证据缺口不可用基线或豁免吸收。
 
 平台实现 recipe 只能读取项目内模板并新增项目内文件；目标已存在时阻断，禁止覆盖不同平台的存量封装。
 

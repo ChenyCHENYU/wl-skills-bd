@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Local test execution evidence, not remote runtime attestation",
+  "type": "object", "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "bindingId", "executedAt", "command", "exitCode", "inputs", "tests", "reports"],
+  "properties": {
+    "schemaVersion": { "const": 1 }, "kind": { "const": "test-execution" },
+    "bindingId": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "executedAt": { "type": "string", "minLength": 1 }, "command": { "type": "string", "minLength": 1, "maxLength": 10000 },
+    "argv": { "type": "array", "maxItems": 500, "items": { "type": "string", "maxLength": 2000 } },
+    "exitCode": { "type": "integer" }, "checkerVersion": { "type": "string", "minLength": 1 },
+    "inputs": { "type": "object", "maxProperties": 20000, "additionalProperties": { "$ref": "#/$defs/hash" } },
+    "tests": {
+      "type": "object", "additionalProperties": false, "required": ["total", "failures", "errors", "skipped"],
+      "properties": { "total": { "type": "integer", "minimum": 0 }, "failures": { "type": "integer", "minimum": 0 }, "errors": { "type": "integer", "minimum": 0 }, "skipped": { "type": "integer", "minimum": 0 } }
+    },
+    "reports": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "$ref": "#/$defs/artifact" } },
+    "scenarios": { "type": "object", "maxProperties": 200, "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 1000 } },
+    "artifacts": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "console": { "$ref": "#/$defs/artifact" }, "toolchain": { "$ref": "#/$defs/artifact" }, "effectivePom": { "$ref": "#/$defs/artifact" }, "activeProfiles": { "$ref": "#/$defs/artifact" }, "application": { "$ref": "#/$defs/artifact" } }
+    }
+  },
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "artifact": {
+      "type": "object", "additionalProperties": false, "required": ["path", "sha256"],
+      "properties": { "path": { "type": "string", "minLength": 1, "pattern": "^(?![A-Za-z]:|/|.*(?:^|/)\\.\\.(?:/|$)).+$" }, "sha256": { "$ref": "#/$defs/hash" } }
+    }
+  }
+}

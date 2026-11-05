@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "owner": "project-platform-team",
+  "sourceRef": "PROJECT-APPROVED-DELIVERY-GATES",
+  "javaMajor": 8,
+  "requiredProfiles": ["wl-quality"],
+  "requiredGoals": ["maven-checkstyle-plugin:check", "maven-pmd-plugin:check", "spotbugs-maven-plugin:check", "spotless-maven-plugin:check", "jacoco-maven-plugin:check", "maven-surefire-plugin:test"],
+  "requiredPolicies": ["integration-adapters", "quality-assertions"],
+  "inputRoots": ["src/main", "src/test"],
+  "inputRefs": ["pom.xml"],
+  "executionRef": "target/delivery/execution.json",
+  "maxAgeHours": 24,
+  "requireTrackedInputs": true,
+  "requireArtifact": true
+}

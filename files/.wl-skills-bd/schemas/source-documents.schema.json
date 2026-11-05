@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Project-owned source document roles",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "documents"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "documents": {
+      "type": "array", "maxItems": 2000,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["path", "kind", "status", "owner", "sourceRef"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1, "pattern": "^(?![A-Za-z]:|/|.*(?:^|/)\\.\\.(?:/|$)).+\\.json$" },
+          "kind": { "enum": ["database-contract", "integration-contract", "api-contract", "ledger", "snapshot"] },
+          "status": { "enum": ["current", "superseded"] },
+          "owner": { "type": "string", "minLength": 1, "pattern": "\\S" },
+          "sourceRef": { "type": "string", "minLength": 1, "pattern": "\\S" },
+          "currentRef": { "type": "string", "minLength": 1 }
+        },
+        "allOf": [
+          { "if": { "properties": { "status": { "const": "superseded" } } }, "then": { "properties": { "currentRef": {} }, "required": ["currentRef"] }, "else": { "properties": { "currentRef": false } } }
+        ]
+      }
+    }
+  }
+}

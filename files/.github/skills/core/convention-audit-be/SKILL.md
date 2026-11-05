@@ -76,6 +76,7 @@ DDL 执行授权、数据回填、权限分配、API 破坏性变更和业务状
 - DDL：转 `db-migration`，只生成 diff/恢复说明；
 - 修复后必须复跑原范围和 Maven 门禁。
 - MQ/HTTP 等平台封装缺口转 `integration-adapter-be`；不得把环境配置当作已接线证据。
+- 外部调用顺序、未知结果、存储能力和交付证据按 [集成失败场景](../../../guides/integration-failure-contracts.md) 核对；报告静态标记、执行证据和真实部署的边界。`source-documents.json` 显式分流混合契约文档，未知或损坏输入不能用忽略项掩盖；`delivery-policy.json` 仅在项目启用时参加 review。
 
 ## 完成摘要
 

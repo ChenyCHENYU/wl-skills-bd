@@ -1,0 +1,106 @@
+package {{variables.packageName}};
+
+import java.math.BigDecimal;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/**
+ * Contract tests for a project-approved, non-idempotent two-step protocol.
+ * A concrete subclass must invoke the real adapter through an isolated harness.
+ * This abstract template alone does not execute tests or prove an integration.
+ */
+public abstract class {{variables.className}} {
+    /**
+     * Connect the production adapter and isolated remote state for one test.
+     * @return a fresh harness with a stable identity for repeated invocations
+     */
+    protected abstract Harness newHarness();
+
+    /** Remote failures are injected after or before the stated side effect. */
+    protected enum Fault {
+        NONE, PRECONDITION_REJECTED, PRECONDITION_RECEIPT_LOST, EFFECT_RECEIPT_LOST
+    }
+
+    /** Transport acceptance is separate from rejection and an unknown result. */
+    protected enum Outcome {
+        DONE, REJECTED, UNKNOWN
+    }
+
+    /**
+     * Connect to the actual adapter and a stateful remote stub. Receipt-loss
+     * faults happen after the remote state changes. Repeating invokes the same
+     * business request; it must not reset the adapter or its durable state.
+     */
+    protected interface Harness {
+        /** @param fault the remote failure boundary for this test */
+        void fault(Fault fault);
+        /** @return the adapter outcome for the same durable business request */
+        Outcome invokeSameRequest();
+        /** @return rejection when another owner reuses the business identity */
+        Outcome invokeOtherOwner();
+        /** @return the number of actual prerequisite calls */
+        int prerequisiteCalls();
+        /** @return the number of actual effect calls */
+        int effectCalls();
+        /** @return requested amount in the project-declared unit */
+        BigDecimal requestedQuantity();
+        /** @return amount already applied by the remote stateful stub */
+        BigDecimal appliedQuantity();
+    }
+
+    /** A rejected prerequisite must leave the effect and applied amount unchanged. */
+    @Test
+    public final void prerequisiteFailureMustNotApplyEffect() {
+        Harness harness = newHarness();
+        harness.fault(Fault.PRECONDITION_REJECTED);
+        assertEquals(Outcome.REJECTED, harness.invokeSameRequest());
+        assertEquals(1, harness.prerequisiteCalls());
+        assertEquals(0, harness.effectCalls());
+        assertEquals(0, BigDecimal.ZERO.compareTo(harness.appliedQuantity()));
+    }
+
+    /** A lost prerequisite receipt must not cause a second reservation or effect. */
+    @Test
+    public final void unknownPrerequisiteMustNotReplayOrApplyEffect() {
+        Harness harness = newHarness();
+        harness.fault(Fault.PRECONDITION_RECEIPT_LOST);
+        assertEquals(Outcome.UNKNOWN, harness.invokeSameRequest());
+        assertEquals(Outcome.UNKNOWN, harness.invokeSameRequest());
+        assertEquals(1, harness.prerequisiteCalls());
+        assertEquals(0, harness.effectCalls());
+    }
+
+    /** A committed remote effect with a lost receipt remains unknown without replay. */
+    @Test
+    public final void unknownEffectMustNotReplayNonIdempotentSteps() {
+        Harness harness = newHarness();
+        harness.fault(Fault.EFFECT_RECEIPT_LOST);
+        assertEquals(Outcome.UNKNOWN, harness.invokeSameRequest());
+        assertEquals(Outcome.UNKNOWN, harness.invokeSameRequest());
+        assertEquals(1, harness.prerequisiteCalls());
+        assertEquals(1, harness.effectCalls());
+        assertEquals(0, harness.requestedQuantity().compareTo(harness.appliedQuantity()));
+    }
+
+    /** An already successful request returns its recorded result without side effects. */
+    @Test
+    public final void duplicateSuccessMustReturnOriginalResult() {
+        Harness harness = newHarness();
+        harness.fault(Fault.NONE);
+        assertEquals(Outcome.DONE, harness.invokeSameRequest());
+        assertEquals(Outcome.DONE, harness.invokeSameRequest());
+        assertEquals(1, harness.prerequisiteCalls());
+        assertEquals(1, harness.effectCalls());
+        assertEquals(0, harness.requestedQuantity().compareTo(harness.appliedQuantity()));
+    }
+
+    /** Another owner cannot reuse the original request to reserve or consume. */
+    @Test
+    public final void anotherOwnerMustNotBorrowTheSameBusinessIdentity() {
+        Harness harness = newHarness();
+        harness.fault(Fault.NONE);
+        assertEquals(Outcome.REJECTED, harness.invokeOtherOwner());
+        assertEquals(0, harness.prerequisiteCalls());
+        assertEquals(0, harness.effectCalls());
+    }
+}
