@@ -14,26 +14,26 @@ metadata:
 
 # service-codegen
 
-## Pre-flight 模型声明（必填）
+## Pre-flight 检查清单
 
-```
-模型声明：🚀 已触发技能 service-codegen/SKILL.md
-模型声明：✅ 已读取 standards/index.md             → 任务类型 A
-模型声明：✅ 已读取 standards/02-project-structure.md → 包名 + 分层禁止跨层
-模型声明：✅ 已读取 standards/04-controller.md     → Controller 模板 + 权限码
-模型声明：✅ 已读取 standards/05-service.md        → Service 实现 + 状态变更
-模型声明：✅ 已读取 standards/07-entity-dto-vo.md  → DTO/VO 用法
-模型声明：✅ 已读取 standards/10-transaction.md    → @Transactional 粒度
-模型声明：✅ 已读取 standards/11-security-permission.md → 权限码同步
-模型声明：✅ 已读取 templates/Controller.java.tmpl + Service.java.tmpl
-✅ wl-contract.json 已通过 codegen validate
-```
+- [ ] 读取 standards/index.md             → 任务类型 A
+- [ ] 读取 standards/02-project-structure.md → 包名 + 分层禁止跨层
+- [ ] 读取 standards/04-controller.md     → Controller 模板 + 权限码
+- [ ] 读取 standards/05-service.md        → Service 实现 + 状态变更
+- [ ] 读取 standards/07-entity-dto-vo.md  → DTO/VO 用法
+- [ ] 读取 standards/10-transaction.md    → @Transactional 粒度
+- [ ] 读取 standards/11-security-permission.md → 权限码同步
+- [ ] 读取 templates/Controller.java.tmpl + Service.java.tmpl
+- [ ] wl-contract.json 已通过 codegen validate
 
 ## 前置检查
 
 - [ ] `wl-contract.json` 已声明模型字段、外部路径和五类权限码
 - [ ] 本次完整 codegen plan 已评审，模型/Service/Mapper/DDL 不会分批漂移
 - [ ] Mapper 接口存在或同步在 ⑤ 生成
+- [ ] 新增组件/构造器变更：核对实际注入入口；多显式构造器无合法默认回退时明确生产构造器，运行 B34 并按 `standards/14-test-coverage.md` 的 Bean 构造装配验证执行最小真实 Spring 上下文测试，记录真实 JUnit 结果；缺证据标为装配未验证。
+
+涉及外部接口时，先查已有公共 Service/Feign/DTO，明确入参来源、调用时点和成功含义。单次调用采用简单编排；需要额外 outbox、锁、跨库预检时读取 [集成失败场景与交付证据](../../../guides/integration-failure-contracts.md)，给出真实业务依据与恢复测试。不要为了“有公共 Service”重复封装已有能力或创建仅转发层。
 
 ---
 
@@ -105,7 +105,7 @@ preconditions 支持六种操作符：equals/notEquals/in/notIn/isNull/notNull�
 ④ 持久化：baseMapper.updateAtomic(entity, companyId, entity.getRevision());
 ```
 
-> 所有写方法（save/update/delete/状态变更）必须加 `@Transactional(rollbackFor = Exception.class)`。
+> 需要原子性的本地写方法（save/update/delete/状态变更）由短事务承载，显式 `rollbackFor = Exception.class`；远端适配与应用编排不能因方法名机械加事务。
 
 ---
 
@@ -130,11 +130,14 @@ xxx-service/.../{module}/service/{Entity}Service.java     ← extends JhServiceI
 **Service**：
 - `extends JhServiceImpl<EntityMapper, Entity>` 获 baseMapper/lambdaQuery/saveBatch
 - `@RequiredArgsConstructor` 构造注入（依赖声明 `private final`）
-- 写操作 `@Transactional(rollbackFor = Exception.class)`（B5 查）
+- 测试专用构造器与生产构造器共存时，按 `standards/05-service.md` §10 确认构造选择；不要为了通过检查加无参构造器或以 mock 单测冒充容器验证。
+- 需原子性的本地写使用 `@Transactional(rollbackFor = Exception.class)`（B5 查）；外部调用不跨在尚未结束的本地事务中，`NOT_SUPPORTED` 只挂起外层，不等于提交
 - 业务校验用 `ServiceAssert`，**禁止** `throw new RuntimeException`（B8 查）
 - 审计字段用 `EntityUtil.setCreateProp` / `setUpdateProp`
 - 更新/软删只走 `updateAtomic/softDeleteAtomic`；SQL 必须限定 ID、COMPANY_ID、profile 有效标记、REVISION 并检查影响行数
 - 跨 Service 调用：注入其他 Service（@RequiredArgsConstructor），**禁止**直接注入其他 Mapper
+- 复用已有取号、稳定 ID、哈希与集成适配；对方路由/站点等业务规则由其服务裁决，未经明确委托不在调用前重复拦截
+- 必经集成不能被隐蔽开关静默跳过，不能注释远端调用后固定返回成功；实质修改时同步职责与副作用注释
 
 ---
 

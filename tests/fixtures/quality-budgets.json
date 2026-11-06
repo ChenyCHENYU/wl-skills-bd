@@ -3,9 +3,9 @@
   "accuracy": {
     "minimumPrecision": 1,
     "minimumRecall": 1,
-    "minimumCoveredRules": 32,
-    "minimumPositiveRules": 32,
-    "minimumNegativeRules": 32,
+    "minimumCoveredRules": 34,
+    "minimumPositiveRules": 34,
+    "minimumNegativeRules": 34,
     "minimumExactCases": 6
   },
   "performance": {

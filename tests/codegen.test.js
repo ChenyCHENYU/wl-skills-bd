@@ -117,7 +117,7 @@ try {
 
   const forced = applyPlan(conflictPlan, { confirm: true, force: true, planHash: conflictPlan.planHash });
   assert.strictEqual(forced.ok, true);
-  assert.ok(fs.existsSync(path.join(tempRoot, ".wl-skills-bd", ".state", "codegen-backups", forced.backupId, modified.rel)));
+  assert.ok(fs.existsSync(path.join(tempRoot, ".wl-skills", "state", "bd", "backups", "codegen", forced.backupId, modified.rel)));
   assert.doesNotMatch(fs.readFileSync(modified.destination, "utf8"), /local change/);
 
   const rollbackPlan = buildPlan(contractFile, { projectRoot: rollbackRoot });

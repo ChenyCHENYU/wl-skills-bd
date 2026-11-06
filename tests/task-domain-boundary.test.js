@@ -43,7 +43,9 @@ try {
   assert.equal(comments.decision.status, "baseline");
   assert.deepEqual(comments.decision.requiredRules, ["B12"]);
   assert.equal(classifyTask("给这个文件补上职责注释", null, { backendProject: true, targets: ["src/Foo.java"] }).status, "baseline");
-  assert.equal(classifyTask("核对 Java Controller 返回给 Vue 的接口", null, { backendProject: true }).status, "gap");
+  const interfaceReview = classifyTask("核对 Java Controller 返回给 Vue 的接口", null, { backendProject: true });
+  assert.equal(interfaceReview.status, "matched");
+  assert.deepEqual(interfaceReview.task.skills, ["api-design-be"], "协作核对应选接口契约评审，不扩大为新增接口");
   assert.equal(classifyTask("为 Vue 新增 Java 后端接口", null, { backendProject: true }).task.id, "add-api");
   assert.equal(classifyTask("新增图片上传接口", null, { backendProject: true }).task.id, "add-api");
 } finally {

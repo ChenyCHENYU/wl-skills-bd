@@ -1,0 +1,190 @@
+{
+  "note": "Merge each section into the project-owned file; replace paths and calls with actual existing interfaces. Do not overwrite an existing contract or invent a wrapper merely to match this example. No execution proof is included. Add station-complete as a separate binding and its actual integration, calls and scenarios.",
+  "qualityGate": {
+    "schemaVersion": 1,
+    "requiredIntegrationBindings": [
+      "material-copy"
+    ]
+  },
+  "adapterConfig": {
+    "schemaVersion": 1,
+    "adapters": [
+      {
+        "id": "shared-feign",
+        "provider": "project-platform",
+        "displayName": "Existing shared Feign",
+        "contractTransports": [
+          "http"
+        ],
+        "detector": {
+          "producerAnyOf": [
+            "remote.copy("
+          ],
+          "testAnyOf": [
+            "BridgeTest"
+          ]
+        },
+        "qualityGate": {
+          "inbound": {
+            "requiredStages": []
+          },
+          "outbound": {
+            "requiredStages": [
+              "declared",
+              "wired",
+              "tested"
+            ],
+            "requireExecution": true
+          }
+        }
+      }
+    ],
+    "bindings": [
+      {
+        "id": "material-copy",
+        "module": "pl",
+        "adapterId": "shared-feign",
+        "direction": "outbound",
+        "contractRef": "contracts/routing.json",
+        "integrationId": "MATERIAL_COPY",
+        "sourceRefs": [
+          "src/main/java/com/acme/BridgeService.java"
+        ],
+        "testRefs": [
+          "src/test/java/com/acme/BridgeTest.java"
+        ],
+        "callSites": [
+          {
+            "file": "src/main/java/com/acme/BridgeService.java",
+            "method": "copy",
+            "call": "remote.copy",
+            "forbiddenLiteralArguments": [
+              {
+                "call": "item.setMachineTypeCode",
+                "index": 0
+              }
+            ]
+          }
+        ],
+        "verification": {
+          "reportRefs": [
+            "target/material-copy-proof.json"
+          ],
+          "requiredScenarios": [
+            "happy-path",
+            "precondition-failure",
+            "unknown-result",
+            "duplicate",
+            "remote-state",
+            "provider-rejection"
+          ],
+          "maxAgeHours": 24,
+          "allowSkipped": false
+        }
+      }
+    ]
+  },
+  "integration": {
+    "id": "MATERIAL_COPY",
+    "direction": "outbound",
+    "producer": "pl",
+    "consumer": "provider",
+    "transport": "http",
+    "payloadVersion": "v1",
+    "contractRef": "docs/integration-policy.md",
+    "identityId": "MATERIAL_ID",
+    "orderingKey": "materialId",
+    "retry": {
+      "maxAttempts": 0,
+      "backoff": "fixed",
+      "initialDelayMs": 0,
+      "maxDelayMs": 0
+    },
+    "acknowledgement": "sync",
+    "deadLetter": false,
+    "replay": false,
+    "operations": [
+      "copy"
+    ],
+    "errorCodes": [
+      "ROUTING_REJECTED"
+    ],
+    "behavior": {
+      "sourceRef": "docs/integration-policy.md",
+      "delivery": {
+        "mode": "direct",
+        "decisionRef": "docs/integration-policy.md",
+        "completion": "remote-confirmed"
+      },
+      "activation": {
+        "mode": "always-on"
+      },
+      "guards": [
+        {
+          "id": "request-fields",
+          "owner": "caller",
+          "enforcedBy": "caller",
+          "purpose": "validation",
+          "onMissing": "reject",
+          "sourceRef": "docs/integration-policy.md"
+        },
+        {
+          "id": "provider-routing",
+          "owner": "provider",
+          "enforcedBy": "provider",
+          "purpose": "business",
+          "onMissing": "reject",
+          "sourceRef": "docs/integration-policy.md"
+        }
+      ],
+      "steps": [
+        {
+          "id": "copy",
+          "operation": "copy",
+          "after": [],
+          "effect": "write",
+          "idempotency": "unknown",
+          "onUnknown": "reconcile",
+          "preconditions": [
+            "Required identity and request fields follow the provider contract"
+          ],
+          "successEvidence": [
+            "Provider acknowledgement and remote routing state"
+          ]
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "happy-path",
+          "kind": "happy-path",
+          "description": "Execute the real adapter against a stateful provider stub: happy-path"
+        },
+        {
+          "id": "precondition-failure",
+          "kind": "precondition-failure",
+          "description": "Execute the real adapter against a stateful provider stub: precondition-failure"
+        },
+        {
+          "id": "unknown-result",
+          "kind": "unknown-result",
+          "description": "Execute the real adapter against a stateful provider stub: unknown-result"
+        },
+        {
+          "id": "duplicate",
+          "kind": "duplicate",
+          "description": "Execute the real adapter against a stateful provider stub: duplicate"
+        },
+        {
+          "id": "remote-state",
+          "kind": "remote-state",
+          "description": "Execute the real adapter against a stateful provider stub: remote-state"
+        },
+        {
+          "id": "provider-rejection",
+          "kind": "provider-rejection",
+          "description": "Execute the real adapter against a stateful provider stub: provider-rejection"
+        }
+      ]
+    }
+  }
+}

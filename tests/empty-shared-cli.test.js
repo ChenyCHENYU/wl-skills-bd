@@ -12,7 +12,7 @@ const files = ["AGENTS.md", "CLAUDE.md"];
 function fixture(run) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "wl-bd-empty-shared-"));
   const command = (...args) => {
-    const result = spawnSync(process.execPath, [cli, ...args, "--target", root, "--json"], { encoding: "utf8" });
+    const result = spawnSync(process.execPath, [cli, ...args, ...(["init", "update"].includes(args[0]) ? ["--hosts", "codex,claude"] : []), "--target", root, "--json"], { encoding: "utf8" });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     return JSON.parse(result.stdout);
   };
@@ -28,7 +28,7 @@ function fixture(run) {
 test("真实 CLI 安装和升级后 clean 保留预存空 AGENTS/CLAUDE 文件", () => fixture(({ root, apply }) => {
   for (const rel of files) fs.writeFileSync(path.join(root, rel), "");
   apply("init");
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, ".wl-skills-bd-manifest.json"), "utf8"));
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, ".wl-skills/state/bd/manifest.json"), "utf8"));
   for (const rel of files) assert.equal(manifest.files[rel].createdFile, false);
   apply("update");
   const cleaned = apply("clean");
@@ -41,7 +41,7 @@ test("真实 CLI 安装和升级后 clean 保留预存空 AGENTS/CLAUDE 文件",
 
 test("真实 CLI clean 删除本包新建且未修改的共享文件", () => fixture(({ root, apply }) => {
   apply("init");
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, ".wl-skills-bd-manifest.json"), "utf8"));
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, ".wl-skills/state/bd/manifest.json"), "utf8"));
   for (const rel of files) assert.equal(manifest.files[rel].createdFile, true);
   apply("clean");
   for (const rel of files) assert.ok(!fs.existsSync(path.join(root, rel)));
@@ -49,7 +49,7 @@ test("真实 CLI clean 删除本包新建且未修改的共享文件", () => fix
 
 test("旧区块记录缺少文件存在性基线时真实 CLI clean 保守保留空文件", () => fixture(({ root, apply }) => {
   apply("init");
-  const file = path.join(root, ".wl-skills-bd-manifest.json");
+  const file = path.join(root, ".wl-skills/state/bd/manifest.json");
   const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
   for (const rel of files) delete manifest.files[rel].createdFile;
   fs.writeFileSync(file, JSON.stringify(manifest));

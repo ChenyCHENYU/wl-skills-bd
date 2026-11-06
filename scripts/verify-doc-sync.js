@@ -45,6 +45,9 @@ function verifyActiveRuleRanges() {
     "files/.github/standards/index.md",
     "files/.github/guides/architecture.md",
     "files/.github/guides/usage.md",
+    "files/.github/guides/mcp-workflow.md",
+    "files/.github/skills/_pipeline.md",
+    "files/.github/standards/28-production-assurance.md",
     "mcp/registry.js",
     "mcp/tools/beRulesTools.js",
     "kit-internal/architecture.md",
@@ -99,6 +102,18 @@ function verifyMcpToolCounts() {
   }
 }
 
+function verifyMcpWriteCategories() {
+  const { TOOLS } = require("../mcp/registry");
+  const rows = new Map([...read("files/.github/guides/mcp-workflow.md").matchAll(/^\| `(wls_be_[a-z_]+)` \| ([^|]+)\|/gm)]
+    .map(match => [match[1], match[2].trim()]));
+  for (const tool of TOOLS) {
+    const actual = rows.get(tool.name);
+    const write = tool._meta["wl/sideEffects"].write;
+    const valid = write === "readonly" ? actual === "只读" : write === "recorded" ? actual === "记录回执" : actual?.includes("受控写");
+    if (!valid) errors.push(`guides/mcp-workflow.md 中 ${tool.name} 的类型 ${actual || "缺失"} 与实际 ${write} 不一致`);
+  }
+}
+
 function verifyArchitectureCounts() {
   const architecture = read("files/.github/guides/architecture.md");
   const match = architecture.match(/(\d+) 条团队规范/);
@@ -130,6 +145,7 @@ verifyStandardsIndex();
 verifySkillRegistry();
 verifyActiveRuleRanges();
 verifyMcpToolCounts();
+verifyMcpWriteCategories();
 verifyArchitectureCounts();
 verifyOrderedListNumbering();
 errors.push(...syncTaskDocs());

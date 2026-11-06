@@ -23,7 +23,9 @@ npx wl-skills-bd doctor
 建议在业务工程 `.gitignore` 加入：
 
 ```gitignore
-.wl-skills-bd/.state/
+.wl-skills/state/bd/runs/
+.wl-skills/state/bd/cache/
+.wl-skills/state/bd/backups/
 ```
 
 ## 当前模块上下文
@@ -31,7 +33,8 @@ npx wl-skills-bd doctor
 首次从示例创建配置，登记模块边界、契约根、源码根、负责人和一跳上下游：
 
 ```bash
-cp .wl-skills-bd/catalog.config.example.json .wl-skills-bd/catalog.config.json
+mkdir -p .wl-skills-bd
+cp node_modules/@agile-team/wl-skills-bd/files/.wl-skills-bd/catalog.config.example.json .wl-skills-bd/catalog.config.json
 ```
 
 日常开发只检查和刷新当前模块：
@@ -76,7 +79,7 @@ wl-skills-bd review baseline apply --plan-hash <hash> --confirm
 ## 新资源
 
 1. 刷新当前模块 Catalog 并生成有界 Context Plan；
-2. 从 `.github/templates/examples/feature-category.contract.json` 复制资源契约；
+2. 从本地包 `files/.github/templates/examples/feature-category.contract.json` 复制资源契约；
 3. 明确数据库、`requestPath`、`externalBasePath`、五个权限码和字段白名单；
 4. `codegen validate`；
 5. `codegen plan` 评审 17 个基础产物及 N 个命令 RequestDTO；

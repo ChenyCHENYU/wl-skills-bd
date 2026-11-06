@@ -173,19 +173,6 @@ function readOptional(rel) {
   return fs.existsSync(fp) ? fs.readFileSync(fp, "utf8") : "";
 }
 
-function blockingRulesInCoverage(text) {
-  const rules = [];
-  for (const line of text.split("\n")) {
-    if (!/^\|/.test(line)) continue;
-    if (!/\|\s*是\s*\|/.test(line)) continue; // 阻断=是
-    const found = [...line.matchAll(/\b([J]\d+)\b/g)].map((x) => x[1]);
-    const regex = /\bregex\b/.test(line);
-    for (const r of found) rules.push({ rule: r, line });
-    if (regex) rules.push({ rule: "regex", line });
-  }
-  return rules;
-}
-
 (function checkCoverage() {
   const coveragePath = path.join(ROOT, "kit-internal", "rule-coverage.md");
   if (!fs.existsSync(coveragePath)) {

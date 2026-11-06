@@ -33,6 +33,7 @@ jobs:
           java-version: "8"
       - run: npm ci
       - run: npm run support:check
+      - run: npm run support:pack-check
       - run: npm run verify
       - if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: npm audit --omit=dev --audit-level=moderate

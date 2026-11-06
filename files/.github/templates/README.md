@@ -59,7 +59,7 @@
 
 Service 与 ServiceTest 的 `<wl-custom>` 区用于补全 export、relation 和非确定性业务命令。生成器按 region name 保留区内内容，区外仍严格受管；不得删除、改名或嵌套标记。详情见 `.github/guides/frontend-backend-contract.md`。
 
-模板由内置严格渲染器消费：缺变量、未闭合 section、非标量变量均直接失败。生成状态保存在 `.wl-skills-bd/.state/codegen-manifest.json`；本地修改会形成冲突并让整次 apply 零写入，只有显式 `--force` 才会在备份后覆盖。
+模板由内置严格渲染器消费：缺变量、未闭合 section、非标量变量均直接失败。生成状态保存在 `.wl-skills/state/bd/codegen-manifest.json`；本地修改会形成冲突并让整次 apply 零写入，只有显式 `--force` 才会在备份后覆盖。
 
 ## 与 standards 的绑定
 

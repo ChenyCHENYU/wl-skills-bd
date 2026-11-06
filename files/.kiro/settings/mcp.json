@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "wl-skills-bd": {
-      "command": "npx",
-      "args": ["--yes", "@agile-team/wl-skills-bd", "mcp"],
-      "env": { "WL_PROJECT_ROOT": "${workspaceFolder}" }
-    }
-  }
-}

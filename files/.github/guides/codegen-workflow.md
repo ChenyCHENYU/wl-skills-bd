@@ -4,13 +4,13 @@
 
 ## 1. 单一输入
 
-权威输入是后端资源契约 JSON，schema 位于：
+权威输入是后端资源契约 JSON，schema 逻辑资源 ID 为：
 
 ```text
 .wl-skills-bd/schemas/contract.schema.json
 ```
 
-可从 `.github/templates/examples/feature-category.contract.json` 复制起步。契约必须显式声明：
+默认 compact 安装从本地包 `files/` 读取资源；以 task/preflight 返回的物理路径为准，不要求把规范树复制到项目。可从 `node_modules/@agile-team/wl-skills-bd/files/.github/templates/examples/feature-category.contract.json` 复制起步。契约必须显式声明：
 
 - 兼容性 profile、根包、业务模块、实体与表；
 - Controller 请求根路径、网关外部路径和五个逐操作权限码；
@@ -20,7 +20,7 @@
 
 已评审需求、前端 `api.md`、可选 design-model 和数据库设计都属于契约的上游依据，不能直接替代机器契约。bd 不依赖 design 或 kit 的产物：没有上游机器文件时，也必须能从评审事实独立形成并验证 `wl-contract.json`。多来源有差异时先评审并修正契约，再生成代码。
 
-需求含去重、合并/统合、字段扩容或现场迁移时，同时遵守 [业务生成与交付闭环](business-closure-playbook.md)：用 `businessKeys`/`batchPolicy` 固化业务语义，Flyway 作为唯一迁移写入者，并在部署前后保留同一份身份、数据和制品证据。
+需求含去重、合并/统合、字段扩容或现场迁移时，同时遵守 [业务生成与交付闭环](business-closure-playbook.md)：用 `businessKeys`/`batchPolicy` 固化业务语义，按项目逐环境声明的 manual/Flyway 方式执行不可变迁移 SQL，并在部署前后保留同一份身份、数据和制品证据。
 
 ## 2. 生成前模块门
 
@@ -47,7 +47,7 @@ wl-skills-bd codegen apply wl-contract.json \
   --plan-hash <planHash> --confirm
 ```
 
-`apply` 会在写入前重新计划。如果契约、模板或目标文件在 plan 后变化，哈希失效并拒绝写入。任何一个目标存在未受管或本地修改时，默认整批零写入。确需覆盖时使用 `--force`，原文件先备份到 `.wl-skills-bd/.state/codegen-backups/`。
+`apply` 会在写入前重新计划。如果契约、模板或目标文件在 plan 后变化，哈希失效并拒绝写入。任何一个目标存在未受管或本地修改时，默认整批零写入。确需覆盖时使用 `--force`，原文件先备份到 `.wl-skills/state/bd/backups/codegen/`。
 
 如果本次不允许存在任何业务占位，可在 apply 增加 `--require-complete`。标准 CRUD 能直接通过；export、relation 或缺少确定性 patch 的自定义操作会以 `contract-incomplete` 零写入，直到换用完整契约或进入“先生成、后在保护区补齐”的流程。
 
@@ -106,9 +106,9 @@ DDL/数据变更还必须完成：
 
 ## 7. 状态与污染控制
 
-生成器仅管理 `.wl-skills-bd/.state/codegen-manifest.json` 中登记的文件。重复生成相同契约和相同工作区状态会得到相同 `planHash`；已删除模板产物只有在内容仍等于上次安装哈希时才会清理，已修改的过期文件会保留并报告。
+生成器仅管理 `.wl-skills/state/bd/codegen-manifest.json` 中登记的文件。重复生成相同契约和相同工作区状态会得到相同 `planHash`；已删除模板产物只有在内容仍等于上次安装哈希时才会清理，已修改的过期文件会保留并报告。
 
-禁止把 `.wl-skills-bd/.state/`、备份目录、生成预览目录或本地覆盖配置提交到业务仓库。
+执行回执、缓存和备份位于 `.wl-skills/state/bd/`；安装器会维护共用运行目录的忽略规则。不要提交这些运行产物；安装清单和 codegen 所有权状态按项目版本管理约定保留。旧 `.wl-skills-bd/.state/` 仅供升级读取，不再作为新状态写入位置。
 
 ## 8. 前后端握手
 

@@ -98,7 +98,14 @@ try {
   <profiles>${profileMatch[0]}${auditProfile.match(/<profile>[\s\S]*<\/profile>/)[0]}${read("files/.github/java-quality/maven-snippets/quality-unit-profile.xml").match(/<profile>[\s\S]*<\/profile>/)[0]}</profiles>
 </project>\n`;
   fs.writeFileSync(path.join(tempRoot, "pom.xml"), pom, "utf8");
-  fs.cpSync(QUALITY, path.join(tempRoot, ".github", "java-quality"), { recursive: true });
+  const installer = require("../lib/installer");
+  const installPlan = installer.buildPlan(tempRoot, { integration: "compact", hosts: "codex" });
+  const installed = installer.applyPlan(installPlan, { confirm: true, planHash: installPlan.planHash });
+  assert.equal(installed.ok, true, `compact Maven fixture install failed: ${JSON.stringify(installed)}`);
+  for (const rel of ["checkstyle/checkstyle.xml", "pmd/pmd-ruleset.xml", "spotbugs/spotbugs-exclude.xml"]) {
+    assert.ok(fs.existsSync(path.join(tempRoot, ".github/java-quality", rel)), `compact lost POM reference ${rel}`);
+  }
+  assert.ok(!fs.existsSync(path.join(tempRoot, ".github/templates")), "compact must not install template bodies");
   const source = path.join(tempRoot, "src", "main", "java", "com", "jhict", "fixture", "Sample.java");
   fs.mkdirSync(path.dirname(source), { recursive: true });
   fs.writeFileSync(source, `package com.jhict.fixture;

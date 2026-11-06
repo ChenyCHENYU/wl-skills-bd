@@ -3,9 +3,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { spawnSync } = require("child_process");
 const pkg = require("../package.json");
-const { runBeRules } = require("../lib/be-rules");
 const codegen = require("../lib/codegen");
 const collaboration = require("../lib/collaboration");
 const { loadContract } = require("../lib/contract");
@@ -50,13 +48,9 @@ function printJson(value) {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
 
-function stagedFiles(root) {
-  const result = spawnSync("git", ["diff", "--cached", "--name-only", "--diff-filter=ACMR"], { cwd: root, encoding: "utf8", windowsHide: true });
-  if (result.status !== 0) return [];
-  return (result.stdout || "").split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
-}
 
 function printPlan(plan) {
+  console.log(`配置：${path.relative(plan.projectRoot, plan.configFile)} → ${plan.installOptions.integration} / ${plan.installOptions.hosts.join(",")} / MCP=${plan.installOptions.mcp}`);
   const labels = {
     add: "+ 新增",
     update: "~ 更新",
@@ -69,6 +63,7 @@ function printPlan(plan) {
   for (const item of plan.actions) {
     console.log(`${labels[item.action] || item.action}  ${item.rel}`);
   }
+  for (const item of plan.mcpDiagnostics || []) console.log(`MCP: ${item.message || item.reason || JSON.stringify(item)}`);
   console.log(`\n汇总：${JSON.stringify(plan.summary)}`);
 }
 
@@ -110,7 +105,8 @@ function commandInstall(command, args) {
   const root = targetRoot(args);
   const dryRun = has(args, "--dry-run");
   const force = has(args, "--force");
-  const plan = installer.buildPlan(root);
+  if (has(args, "--mcp") && has(args, "--no-mcp")) throw new Error("--mcp 与 --no-mcp 不可同时使用");
+  const plan = installer.buildPlan(root, { hosts: option(args, "--hosts"), editor: option(args, "--editor"), integration: option(args, "--integration"), mcp: has(args, "--no-mcp") ? false : has(args, "--mcp") ? true : undefined });
   const preview = command === "diff" || dryRun || !has(args, "--confirm");
   if (preview) {
     if (has(args, "--json")) printJson(installer.publicInstallPlan(plan));
@@ -177,6 +173,11 @@ function commandCheck(args) {
   return result.ok ? 0 : 1;
 }
 
+function showValidationReceipt(observation, root, receipt) {
+  const record = observation.attachNotice({ ...receipt }, { projectRoot: root });
+  console.error(`[WL CLI] 本次工具=wl-skills-bd validate\n${observation.formatExecutionReceipt(record)}`);
+}
+
 function commandValidate(args) {
   const root = targetRoot(args);
   let positionals;
@@ -184,25 +185,28 @@ function commandValidate(args) {
   catch (error) { console.error(error.message); return 1; }
   const positional = positionals[0];
   const selectedRules = option(args, "--rules");
+  const format = has(args, "--json") ? "json" : option(args, "--format", "text");
   const runtime = require("../lib/task-runtime");
   const handle = runtime.validationStart(root, { runId: option(args, "--run-id"), targets: runtime.checkTargets(root, positional) });
   let result;
   try {
-    result = runBeRules(root, {
+    result = runtime.validate(root, {
       scanRel: positional,
       quick: has(args, "--quick"),
-      stagedFiles: has(args, "--staged") ? stagedFiles(root) : undefined,
       rules: selectedRules ? selectedRules.split(",").map((value) => value.trim()).filter(Boolean) : undefined,
-    });
+    }, { staged: has(args, "--staged") });
   } catch (error) {
     const receipt = runtime.observation.finishExecution(handle, { exitCode: 1, validationStatus: "unverified", checks: [], checkedFiles: [], errorCode: error.code || error.name, summary: { reason: "validator-input-error" }, artifacts: [] });
     if (has(args, "--json")) printJson({ ok: false, error: { code: "validator-input-error", message: error.message }, runId: handle.metadata.runId, receipt });
-    else console.error(error.message);
+    else {
+      if (format === "text") showValidationReceipt(runtime.observation, root, receipt);
+      console.error(error.message);
+    }
     return 1;
   }
   result.receipt = runtime.validationFinish(handle, result, result.stats.error > 0 || (has(args, "--strict") && result.stats.warn > 0) ? 1 : 0);
   result.runId = handle.metadata.runId;
-  const format = has(args, "--json") ? "json" : option(args, "--format", "text");
+  if (format === "text") showValidationReceipt(runtime.observation, root, result.receipt);
   let rendered;
   try {
     rendered = formatReport(result, format);
@@ -230,10 +234,10 @@ function commandValidate(args) {
 function commandDoctor(args, forceHost = false) {
   if (forceHost || has(args, "--host")) {
     const runtime = require("../lib/task-runtime");
-    const result = runtime.doctorHost(targetRoot(args), option(args, "--host", "codex"));
+    const result = runtime.doctorHost(targetRoot(args), option(args, "--host", "unspecified"));
     if (has(args, "--json")) printJson(result);
-    else console.log(JSON.stringify(result, null, 2));
-    return result.ok === false ? 1 : 0;
+    else console.log(runtime.observation.formatHostDiagnostic(result));
+    return result.entryReadiness === "ready" ? 0 : 1;
   }
   const result = runDoctor(targetRoot(args));
   if (has(args, "--json")) printJson(result);
@@ -905,7 +909,8 @@ function commandContext(args) {
     return 1;
   }
   const planner = require("../lib/context-planner");
-  const result = planner.buildContextPlan(targetRoot(rest), {
+  const result = planner.recordContextPlan(targetRoot(rest), {
+    runId: option(rest, "--run-id"),
     module: option(rest, "--module"),
     task: option(rest, "--task", ""),
     keywords: option(rest, "--keywords", ""),
@@ -919,7 +924,7 @@ function commandContext(args) {
     for (const item of result.errors || []) console.error(`${item.path || item.code}: ${item.message}`);
     if (result.refreshCommand) console.error(`请先执行：${result.refreshCommand}`);
   } else {
-    console.log(`上下文包：${result.module}；扫描模块 ${result.scanPolicy.scannedModules.join(", ")}`);
+    console.log(`上下文包：${result.module}；边界验证=${result.validationStatus}；runId=${result.runId}；扫描模块 ${result.scanPolicy.scannedModules.join(", ")}`);
     console.log(`加载一跳快照：${result.scanPolicy.loadedSnapshotModules.join(", ") || "无"}；关联源码目录扫描：否`);
     console.log(`选择 ${result.selection.selectedFiles} 个文件 / ${result.selection.selectedBytes} bytes / 约 ${result.selection.selectedTokens} tokens；contextHash: ${result.contextHash}`);
     for (const file of result.selection.files) console.log(`  ${file.role.padEnd(20)} ${file.rel} (${file.reason})`);
@@ -1038,7 +1043,7 @@ function commandReview(args) {
   if (subcommand === "run") {
     const ruleValue = option(rest, "--rules");
     const runtime = require("../lib/task-runtime");
-    const handle = runtime.observation.beginExecution({ ...runtime.options(root, { runId: option(rest, "--run-id"), targets: runtime.checkTargets(root) }), tool: "backend-change-review", readOnlyVerification: true });
+    const handle = runtime.observation.beginExecution({ ...runtime.executionOptions(root, { runId: option(rest, "--run-id"), targets: runtime.checkTargets(root) }), tool: "backend-change-review", readOnlyVerification: true });
     const result = review.runReview(root, {
       base: option(rest, "--base"), staged: has(rest, "--staged"), module: option(rest, "--module"),
       quick: has(rest, "--quick"), limit: option(rest, "--limit"),
@@ -1284,19 +1289,19 @@ function commandTest(args) {
       console.error("test scenarios 需要契约文件路径");
       return 1;
     }
-    const { loadContract } = require("../lib/contract");
-    const testCodegen = require("../lib/test-codegen");
-    const loaded = loadContract(contractArg, { projectRoot: root });
-    if (!loaded.ok) { for (const e of loaded.errors) console.error(`${e.path}: ${e.message}`); return 1; }
-    const ops = loaded.contract.customOperations || [];
-    if (ops.length === 0) { console.log("契约无 customOperations，只有标准 CRUD smoke 测试"); return 0; }
-    console.log(`业务行为契约测试场景（${ops.length} 个操作）：`);
-    for (const op of ops) {
-      const scenarios = testCodegen.buildTestScenarios(op, loaded.contract, loaded.profile);
-      console.log(`  ${op.name}（${op.kind}）：${scenarios.length} 个场景`);
-      for (const sc of scenarios) console.log(`    - ${sc.id}：${sc.displayName}`);
+    const { listServiceTestScenarios } = require("../lib/test-codegen");
+    const result = listServiceTestScenarios(contractArg, { projectRoot: root });
+    if (has(allArgs, "--json")) printJson(result);
+    else if (!result.ok) for (const error of result.errors) console.error(`${error.path}: ${error.message}`);
+    else if (result.operations.length === 0) console.log("契约无 customOperations，只有标准 CRUD smoke 测试");
+    else {
+      console.log(`业务行为契约测试场景（${result.operations.length} 个操作）：`);
+      for (const operation of result.operations) {
+        console.log(`  ${operation.operation}（${operation.kind}）：${operation.scenarios.length} 个场景`);
+        for (const scenario of operation.scenarios) console.log(`    - ${scenario.id}：${scenario.display}`);
+      }
     }
-    return 0;
+    return result.ok ? 0 : 1;
   }
   console.error(`未知 test 子命令：${subcommand}（支持 gen / scenarios）`);
   return 1;
@@ -1438,11 +1443,10 @@ function commandConfigMigrate(args, root) {
 }
 
 function commandConfigDoctor(args, root) {
-  const { runConfigDoctor } = require("../lib/config-doctor");
-  const result = runConfigDoctor(root, {
+  const result = require("../lib/task-runtime").configDoctor(root, {
     probe: has(args, "--probe"),
     probeTimeoutMs: option(args, "--probe-timeout") ? Number(option(args, "--probe-timeout")) : 3000,
-  });
+  }, { runId: option(args, "--run-id") });
   if (has(args, "--json")) printJson(result);
   else {
     for (const c of result.checks) {
@@ -1488,24 +1492,48 @@ function commandConfigFix(args, root) {
 
 function commandTroubleshoot(args) {
   const ts = require("../lib/troubleshoot");
+  let positionals;
+  try { positionals = commandPositionals(args, ["--target", "--file"], ["--list", "--json"], 1); }
+  catch (error) { console.error(error.message); return 1; }
+  if (has(args, "--file")) {
+    if (has(args, "--list") || positionals.length) { console.error("日志文件巡检不能与 keyword/--list 同时使用"); return 1; }
+    try {
+      const result = require("../lib/runtime-log").inspectRuntimeLog(targetRoot(args), option(args, "--file"));
+      if (has(args, "--json")) printJson(result);
+      else {
+        console.log(`日志观察 ${result.file}：${result.summary.signals} 个信号，${result.summary.errors} 个严重信号；${result.conclusion}`);
+        for (const finding of result.findings) console.log(`${finding.severity} ${finding.id} ${finding.line === null ? "窗口行" : "行"}${finding.line ?? finding.lineInWindow}：${finding.title}\n  → ${finding.next}`);
+        console.log(result.limits);
+      }
+      return result.ok ? 0 : 1;
+    } catch (error) {
+      if (has(args, "--json")) printJson({ ok: false, scanCompleted: false, error: error.message });
+      else console.error(error.message);
+      return 1;
+    }
+  }
   if (has(args, "--list")) {
     const list = ts.listAllDiagnostics();
-    console.log("故障诊断项：");
-    for (const d of list) console.log(`  ${d.id}: ${d.title}（关键字：${d.keywords.join("、")}…）`);
+    if (has(args, "--json")) printJson({ ok: true, list });
+    else {
+      console.log("故障诊断项：");
+      for (const d of list) console.log(`  ${d.id}: ${d.title}（关键字：${d.keywords.join("、")}…）`);
+    }
     return 0;
   }
-  const keyword = args.find((a) => !a.startsWith("-"));
+  const keyword = positionals[0];
   if (!keyword) {
     console.error('用法：wl-skills-bd troubleshoot "<错误关键字>"  或  wl-skills-bd troubleshoot --list');
     return 1;
   }
   const result = ts.troubleshoot(keyword);
-  console.log(result.output);
+  if (has(args, "--json")) printJson(result);
+  else console.log(result.output);
   return result.ok ? 0 : 1;
 }
 
 function commandCapabilities(args) {
-  const manifest = require("../files/.wl-skills-bd/capabilities.json");
+  const manifest = require("../lib/resources").capabilitiesFor(targetRoot(args));
   const { section } = (() => {
     const value = option(args, "--section", "");
     return { section: value || null };
@@ -1523,12 +1551,12 @@ function commandCapabilities(args) {
   }
   console.log("\nSkill 触发词（完整清单：wl-skills-bd capabilities --json）：");
   for (const skill of manifest.skills.items) {
-    console.log(`  ${skill.name.padEnd(28)} [${skill.status}] ${skill.installedPath}`);
+    console.log(`  ${skill.name.padEnd(28)} [${skill.status}] ${skill.resource.physicalPath}`);
     if (skill.triggers && skill.triggers.length > 0) console.log(`  ${"".padEnd(28)} 触发：${skill.triggers.join("、")}`);
   }
   console.log(`\nMCP 工具：${manifest.mcpTools.items.map((tool) => tool.name).join(", ")}`);
   console.log(`CLI 命令：${manifest.cliCommands.items.map((cmd) => cmd.name).join(", ")}`);
-  console.log(`\n机器清单：${bootstrap.manifest || ".wl-skills-bd/capabilities.json"}（安装后路径为项目相对，可直接按图索骥）`);
+  console.log(`\n机器清单：${bootstrap.resourceResolution.manifest.physicalPath}（逻辑资源 ID 由本次执行版本解析；项目覆盖项优先）`);
   return 0;
 }
 

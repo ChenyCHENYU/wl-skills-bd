@@ -1,28 +1,5 @@
-# Claude Code Instructions — wl-skills-bd
+# WL Java 后端任务入口
 
-先读取 `.wl-skills-bd/capabilities.json`（机器能力清单：Skill 触发词/状态/路径、MCP 工具、CLI 命令与读取顺序；或调用 `wls_be_capabilities`）。再按 `.github/skills/_registry.md` 选择 Skill，并按 `.github/standards/index.md` 懒加载本次必要规范。
+读取 `.claude/skills/wl-skills-bd/SKILL.md`，按其中的本地优先、已有同版本离线缓存策略调用 `task --input "<完整任务>" --target . --json` 并展示真实 notice；缺少执行器或缓存则明示未执行，不自动下载或切换 latest。后续命令复用同一执行器与版本，按 task 返回的物理路径按需读取 Skill 和标准。规则、模板默认留在 npm 包内，不假设项目复制了 `.github/skills` 等资源。
 
-任务路由优先 `wl-skills-bd task "<描述>" --json`：输出规则子集、安全写链和 Pre-flight 证据（必读 standards/skill 文件 sha256 清单）；文件哈希仅证明可定位的版本，不证明模型已读取；读取与执行自述必须标为“模型声明”。
-
-核心流程：已评审需求/数据库设计 → `docs/db-spec` → `wl-contract.json` → codegen plan → 用户评审 planHash → apply → `wl-api-contract` strict diff → B1~B32 → `mvn verify -Pwl-quality`。数据库表必须优先复用文档基线，扩展有依据且字段末尾追加（standards/29）。生产契约还必须满足 standards/28 的证据链；design/kit 都不是 bd 的硬依赖。
-
-存量契约先 `contract inspect` 分流；只有 crud 可 codegen。字段变更先用限定模块的 `impact field` 核对容量、所有权、迁移链和源码证据；跨系统集成先用 `integration inspect/audit` 校验逻辑 ID 与投递闭环，再按项目 `integration-adapters.json` 验证平台真实依赖、API、配置、测试和运行证据。未配置适配器时不得猜 MQ SDK 或自动激活平台规则。
-
-禁止：Controller 直调 Mapper、请求传 companyId、遗漏租户谓词、物理删除替代团队软删、UpdateDTO 无 revision、详情不返回 revision、自动执行 DDL/数据写、猜权限码、盲改 `${}`、未经确认调用 MCP 写工具。
-
-内置自动修复仅限满足严格前置条件的 B3/B5；项目断言只允许 evidenceRefs 内、恰好命中一次的显式 safeReplacement。其他问题提供证据和人工方案。所有修复后必须复扫，失败自动回滚。
-
-精准规则必须在扫描前短路并保留 execution/coverage；quick/staged 是 partial。最终交付执行 `review run`，区分新增问题、历史基线、豁免、平台适配、供应链和覆盖率。MCP 默认 summary 与有界 response，超预算用 cursor 续取。任务按标准 Pipeline 编排，写节点必须确认且不得自动重试。
-
-详细流程：
-
-- `.github/guides/codegen-workflow.md`
-- `.github/guides/frontend-backend-contract.md`
-- `.github/guides/mcp-workflow.md`
-- `.github/skills/_pipeline.md`
-
-每次任务先用 `task --input "<完整任务>" --json` 取得 runId 与 matched/baseline/ambiguous/gap/not-applicable 判定。任务计划尚未执行；`status --run-id <runId> --json` 才读取本包工具回执与新鲜度。`doctor --host codex --json` 仅诊断宿主入口可用性，不能证明宿主已发现或模型已选中技能。
-
-编辑前必须展示实际 `notice`：包名/版本、判定、Skill 或基础约束、规则编号与名称、目标、runId 和尚未执行的检查；命令失败或版本不一致须明示，不能静默跳过。
-
-同一用户任务跨已安装且适用的包复用同一 `--run-id <id>` 或 `WL_TASK_RUN_ID`；本包仍可独立使用，无需安装其他 WL 包。
+只作用于本项目已接入的 Java 后端任务，不继承父工作区或兄弟项目。写入遵循项目授权、preview → planHash → confirm → 原子写 → 复验 → 回滚。执行真实检查后用同 runId 的 status 收口；宿主加载、文件读取与工具执行分别核验，计划不能冒充结果。

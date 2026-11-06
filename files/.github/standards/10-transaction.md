@@ -17,7 +17,7 @@ public String save(DTO dto) { ... }
 
 | 规则 | 说明 | 依据 |
 |------|------|------|
-| **写操作必加 @Transactional** | save/insert/update/delete/batch/import | Spring 官方：声明式事务 |
+| **本地数据库写用例明确事务边界** | 需要原子性的本地 save/insert/update/delete/batch/import 由直接写服务承载；纯远端适配与应用编排不因方法名机械加事务 | Spring 官方：声明式事务 |
 | **显式 rollbackFor = Exception.class** | 覆盖 checked 异常，避免部分提交 | Spring 官方：默认只回滚 RuntimeException/Error |
 | **查询方法默认不加** | 除需快照一致性的多次查询用 `readOnly = true` | Spring 官方 |
 | **粒度收敛到 Service 方法** | Controller / 工具方法不加 | 单一职责 |
@@ -53,8 +53,11 @@ private void inner() { ... }
 | **REQUIRES_NEW** | 独立新事务（如操作日志，主事务回滚也不影响日志）| ✅ 有 |
 | **NESTED** | 嵌套事务（SAVEPOINT）| ❌ 不用（Oracle 不全支持跨连接 SAVEPOINT）|
 | **SUPPORTS** | 有事务加入，无则非事务 | 少用 |
+| **NOT_SUPPORTED** | 挂起当前事务并非事务执行；不提交外层事务 | 仅按真实调用时点使用 |
 
 > 操作日志用 REQUIRES_NEW：主业务回滚后仍需记录"操作失败"日志。
+
+`NOT_SUPPORTED` 不表示“主业务已提交”。外层本地事务调用另一 Bean 的该方法并同步等待 Feign 时，外层事务仍待结束；同类自调用甚至不会挂起。不能以注解存在证明远调时没有未完成的本地事务。需要 PM 等下游读取已提交事实时，先完成短本地写事务，再由无事务编排调用既有公共接口；若业务允许远调在本地事务之前执行，则明确后续本地失败的核验或补偿。两种顺序都不自动获得跨服务原子性。
 
 ## 5. 隔离级别
 
@@ -105,13 +108,21 @@ TransactionSynchronizationManager.registerSynchronization(new TransactionSynchro
 > 扫描/发送/重试、broker 到达、consumer/inbox 幂等、失败补偿与可观测性。任一环缺失时，
 > API contract 的集成状态只能标为待联调，禁止宣称端到端闭环。
 
+### 外部单次写的实现选择
+
+先复用已有公共 Service/Feign/DTO，明确调用时点及真实成功回执。没有延迟处理、持续重试或异步解耦的业务需求时，采用直接调用；不能仅因“跨服务”默认增加 outbox、分布式锁、跨库副本预读或事务消息。
+
+确需 outbox 时，契约必须说明允许的待处理状态与完成时限，并证明自动驱动、无新业务时的积压清理、提交后退出及领取后退出恢复、租约回收和终态告警。业务拒绝与可重试故障分流；远端结果未知且写方未保证幂等时，先核验，不能盲目重放。详见 [集成失败场景与交付证据](../guides/integration-failure-contracts.md)。
+
+`afterCommit` 中直接调用通常仍在当前请求线程等待；它表示调用发生在提交后，不等于已有独立后台消费者，也不提供进程退出后的持久恢复保证。
+
 ---
 
 ## 8. 🔴 反面教材（mdm-service 存量缺陷，禁止沿用）
 
 > mdm-service 的 `saveSystemAuthorization`：方法内先调 Feign 建客户端、最后写库，**却没加 @Transactional**，且网络调用与 DB 写混用。故障时留脏数据。
 >
-> **整改**：写操作必加 @Transactional；Feign 调用移到事务外或用事务消息。
+> **整改**：将需原子性的本地写收敛到短事务；Feign 由事务边界外的应用编排调用。只有业务明确需要异步投递时才采用事务消息或 outbox，并验证恢复闭环。
 
 ## 9. 线程安全（与事务相关的并发规则）
 

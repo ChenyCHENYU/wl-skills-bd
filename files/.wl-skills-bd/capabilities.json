@@ -38,7 +38,7 @@
     "latest": "30"
   },
   "backendRules": {
-    "count": 32,
+    "count": 34,
     "ids": [
       "B1",
       "B2",
@@ -71,10 +71,12 @@
       "B29",
       "B30",
       "B31",
-      "B32"
+      "B32",
+      "B33",
+      "B34"
     ],
-    "latest": "B32",
-    "displayRange": "B1~B32",
+    "latest": "B34",
+    "displayRange": "B1~B34",
     "catalog": ".wl-skills-bd/rules/catalog.json"
   },
   "skills": {
@@ -82,6 +84,7 @@
     "items": [
       {
         "name": "api-design-be",
+        "description": "后端 API 契约设计与评审 Skill。读取前端 wl-skills-kit 产出的 src/views/{module}/api.md， 按团队基线形成可校验的 wl-contract.json，再由 codegen 同步生成源码、wl-api-contract JSON 和 api.md， 并核对 HTTP 方法、路径、DTO/VO、OpenAPI 与权限清单。 典型触发：「设计接口」「评审 api.md」「接口契约审查」「接口对齐」",
         "path": "files/.github/skills/core/api-design-be",
         "installedPath": ".github/skills/core/api-design-be",
         "status": "implemented",
@@ -99,6 +102,7 @@
       },
       {
         "name": "business-doc-extract-be",
+        "description": "从既有后端代码（Controller / Service / Mapper XML / 表注释 / 字典）反向抽取业务文档， 输出 docs/business/{module}.md，包含业务背景、字段语义、状态机、关键业务规则。 典型触发：「接手陌生模块」「整理业务文档」「这模块业务是啥」「业务说明」",
         "path": "files/.github/skills/core/business-doc-extract-be",
         "installedPath": ".github/skills/core/business-doc-extract-be",
         "status": "skeleton",
@@ -113,6 +117,7 @@
       },
       {
         "name": "code-fix-be",
+        "description": "根据 review/B1~B34/项目断言建立分级修复计划。只有满足确定性前置条件的 B3/B5，或项目批准的单次精确替换可自动修改； 建议补丁和业务语义项不自动应用。所有写入必须 planHash + 显式确认 + 备份 + 强制复扫/失败回滚。 典型触发：「修复规范问题」「按审计报告改」「修违规」「批量整改」",
         "path": "files/.github/skills/ops/code-fix-be",
         "installedPath": ".github/skills/ops/code-fix-be",
         "status": "implemented",
@@ -127,6 +132,7 @@
       },
       {
         "name": "convention-audit-be",
+        "description": "后端工程只读审计：统一 Git 变更、B1~B34、Java 质量门、平台适配、项目断言、供应链、覆盖率和生产 assurance。 支持 review/full/quick/staged/规则子集，明确新增/基线/豁免、覆盖缺口、执行证据和修复分流。 典型触发：「规范审计」「代码体检」「全量扫描」「检查代码」「代码质量」「复扫验证」",
         "path": "files/.github/skills/core/convention-audit-be",
         "installedPath": ".github/skills/core/convention-audit-be",
         "status": "implemented",
@@ -142,6 +148,7 @@
       },
       {
         "name": "data-safety",
+        "description": "数据安全与稳定性护栏。把 Redis/敏感写/限流熔断的事故源（OOM/超卖/雪崩/误删全表/级联故障）降到机器兜底层。 覆盖 standards/20（Redis）、21（敏感写）、22（限流熔断）和 be-rules B13~B19。 典型触发：「Redis 规范」「缓存」「分布式锁」「批量删除」「物理删」「生产只读」「二次确认」「熔断」「限流」「Feign 超时」",
         "path": "files/.github/skills/ops/data-safety",
         "installedPath": ".github/skills/ops/data-safety",
         "status": "implemented",
@@ -161,6 +168,7 @@
       },
       {
         "name": "db-migration",
+        "description": "数据库 DDL 与数据迁移生成。CREATE TABLE / 分阶段 ALTER TABLE / 索引 / DDL 预览，以及复杂回填的人工设计门。 生成后输出 reports/DDL_PREVIEW_{ts}.md 等待人工确认，AI 不直接执行。 典型触发：「建表」「DDL」「ALTER TABLE」「加字段」「索引」「数据迁移」",
         "path": "files/.github/skills/data/db-migration",
         "installedPath": ".github/skills/data/db-migration",
         "status": "partial",
@@ -178,6 +186,7 @@
       },
       {
         "name": "entity-codegen",
+        "description": "基于通过 Schema 校验的 wl-contract.json 确定性生成 Entity、CreateDTO、UpdateDTO、PageDTO、VO、PageVO。 典型触发：「生成实体」「生成 DTO/VO」「根据契约生成模型」「补模型层」",
         "path": "files/.github/skills/core/entity-codegen",
         "installedPath": ".github/skills/core/entity-codegen",
         "status": "implemented",
@@ -193,6 +202,7 @@
       },
       {
         "name": "integration-adapter-be",
+        "description": "将项目或平台已有的 MQ/HTTP/集成封装接入机器契约、质量门和受控实现链。 适用于“接入 MQ”“适配平台消息封装”“检查 Producer/Consumer 接线”“集成质量门”；不替平台选择 SDK、Topic、ACK 或幂等语义。",
         "path": "files/.github/skills/core/integration-adapter-be",
         "installedPath": ".github/skills/core/integration-adapter-be",
         "status": "implemented",
@@ -208,6 +218,7 @@
       },
       {
         "name": "mapper-xml-gen",
+        "description": "生成 MyBatis Mapper 接口 + XML。XML 含 BaseColumns 显式字段、分页 select、动态条件、IN 查询 foreach。 禁止 SELECT 星号、禁止美元符注入、Oracle 分页用 ROWNUM、模糊查询按方言。 读 templates 填空，生成后跑 validate 查 B3/B4。对标 wl-skills-kit/mapper-xml-gen 落地深度。 典型触发：「生成 Mapper」「Mapper XML」「写 SQL」「自定义查询」「分页 SQL」",
         "path": "files/.github/skills/core/mapper-xml-gen",
         "installedPath": ".github/skills/core/mapper-xml-gen",
         "status": "implemented",
@@ -222,6 +233,7 @@
       },
       {
         "name": "project-context-governance",
+        "description": "大型后端工程模块目录与精准上下文治理。用于开发某一模块前建立或刷新该模块的服务、接口、数据库和关系快照，只加载一跳上下游快照，检查重复身份与过期上下文，并为代码生成提供有界 Context Plan。典型触发：模块上下文、查关联服务、生成前去重、刷新项目目录、避免全仓扫描、多人协作防污染。",
         "path": "files/.github/skills/core/project-context-governance",
         "installedPath": ".github/skills/core/project-context-governance",
         "status": "implemented",
@@ -238,6 +250,7 @@
       },
       {
         "name": "service-codegen",
+        "description": "基于 wl-contract.json 生成 Controller + 直接 Service（当前 Profile 直继 JhServiceImpl，无空接口层）。 含分页/主键查询/新增/修改/删除标准 CRUD，状态变更四段式（校验存在→校验状态→构造 patch→租户/版本原子写）， 以及 v0.9 扩展：customOperations 业务命令/状态机/批量、relations 主从关联查询、export 导出。 读 templates 填空，生成后跑 validate 查 B1/B2/B5。对标 wl-skills-kit/service-codegen 落地深度。 典型触发：「生成 Service」「全套 CRUD」「实现业务方法」「写业务逻辑」「生成后端接口」「业务命令」「状态机」「submit/approve」",
         "path": "files/.github/skills/core/service-codegen",
         "installedPath": ".github/skills/core/service-codegen",
         "status": "implemented",
@@ -253,6 +266,7 @@
       },
       {
         "name": "standard-env-config-be",
+        "description": "通过 config init/migrate/doctor/fix 与 troubleshoot 管理 jh4j-cloud/Nacos/K8s 多环境配置。 典型触发：「后端环境标准化」「本地启动配置」「客户环境迁移」「K8s 清单对齐」「Nacos 占位符检查」",
         "path": "files/.github/skills/ops/standard-env-config-be",
         "installedPath": ".github/skills/ops/standard-env-config-be",
         "status": "implemented",
@@ -268,6 +282,7 @@
       },
       {
         "name": "unit-test-gen",
+        "description": "根据契约 customOperations 生成行为契约测试（正常路径/前置拒绝/状态转移/batch 计数），并通过 JaCoCo J8 覆盖率门禁。 v0.16 起提供 test gen/scenarios CLI + wls_be_test MCP，从契约自动生成关键场景测试骨架。 测\"行为契约\"不测\"代码镜像\"，避免冗余。 典型触发：「生成单测」「补覆盖率」「Controller 测试」「Mock 测试」「测试生成」「单测」",
         "path": "files/.github/skills/test/unit-test-gen",
         "installedPath": ".github/skills/test/unit-test-gen",
         "status": "implemented",
@@ -294,7 +309,7 @@
     "items": [
       {
         "name": "wls_be_capabilities",
-        "description": "AI 首次接入的单一能力清单（只读）：13 个 Skill（触发词/状态/安装路径）、B1~B32 规则范围、30 条规范、MCP 工具与 CLI 命令索引、推荐读取顺序。section 可按分区读取；无参返回完整清单。 所有响应统一支持 response.mode/maxItems/maxBytes；大结果用 response.cursor 续取。",
+        "description": "AI 首次接入的单一能力清单（只读）：13 个 Skill（触发词/状态/安装路径）、B1~B34 规则范围、30 条规范、MCP 工具与 CLI 命令索引、推荐读取顺序。section 可按分区读取；无参返回完整清单。 所有响应统一支持 response.mode/maxItems/maxBytes；大结果用 response.cursor 续取。",
         "write": "readonly",
         "sideEffects": "无写入；读取机器能力清单",
         "annotations": {
@@ -303,7 +318,7 @@
       },
       {
         "name": "wls_be_validate",
-        "description": "只读扫描后端工程 B1~B32；规则子集在扫描前短路，默认返回摘要，quick/staged/changed 会明确标记 partial 覆盖。 所有响应统一支持 response.mode/maxItems/maxBytes；大结果用 response.cursor 续取。",
+        "description": "只读扫描后端工程 B1~B34；规则子集在扫描前短路，默认返回摘要，quick/staged/changed 会明确标记 partial 覆盖。 所有响应统一支持 response.mode/maxItems/maxBytes；大结果用 response.cursor 续取。",
         "write": "recorded",
         "sideEffects": "写本包 runs 校验回执；只读业务源码，不执行 Maven",
         "annotations": {
@@ -366,7 +381,7 @@
       },
       {
         "name": "wls_be_templates",
-        "description": "查询 16 个确定性代码/DDL/测试模板。无参返回 README；name 必须来自固定白名单。只读。 所有响应统一支持 response.mode/maxItems/maxBytes；大结果用 response.cursor 续取。",
+        "description": "查询 17 个确定性代码/DDL/测试模板。无参返回 README；name 必须来自固定白名单。只读。 所有响应统一支持 response.mode/maxItems/maxBytes；大结果用 response.cursor 续取。",
         "write": "readonly",
         "sideEffects": "无写入；读取本包模板",
         "annotations": {
@@ -395,16 +410,16 @@
         "name": "wls_be_config",
         "description": "配置分层与多环境管理（v0.12）：doctor 体检 L0~L8、init 生成骨架、migrate 客户迁移、fix 明文密码修复。详见 standards/25。 所有响应统一支持 response.mode/maxItems/maxBytes；大结果用 response.cursor 续取。",
         "write": "gated",
-        "sideEffects": "init/migrate/fix 需计划确认后写配置；doctor 默认只读，probe 额外执行 TCP 探测",
+        "sideEffects": "init/migrate/fix 需计划确认后写配置；doctor 只读配置并写校验回执，probe 额外执行 TCP 探测",
         "annotations": {
           "readOnlyHint": false
         }
       },
       {
         "name": "wls_be_troubleshoot",
-        "description": "故障排查导引（v0.12）：根据错误关键字匹配诊断树，输出可能原因与排查步骤。覆盖 DB/Redis/Nacos/K8s/端口/Bean/Profile/Flyway/Feign/MQ 常见错误。 所有响应统一支持 response.mode/maxItems/maxBytes；大结果用 response.cursor 续取。",
+        "description": "故障关键字诊断或有界本地日志巡检。logFile 显式指定项目内日志时分类崩溃、OOM、栈溢出、异常重启、数据库、消息和性能信号；输出行号/哈希/处置建议，不返回正文，不把未命中当系统健康。 所有响应统一支持 response.mode/maxItems/maxBytes；大结果用 response.cursor 续取。",
         "write": "readonly",
-        "sideEffects": "无写入；返回诊断建议",
+        "sideEffects": "无写入/无轮询；日志模式只读指定项目文件最近1MiB，不返回正文或修改服务",
         "annotations": {
           "readOnlyHint": true
         }
@@ -429,11 +444,11 @@
       },
       {
         "name": "wls_be_context",
-        "description": "为当前模块构建有界上下文：扫描当前模块，最多加载一跳上下游快照，不遍历关联模块源码目录；返回文件/字节/token 预算和 contextHash。只读。 所有响应统一支持 response.mode/maxItems/maxBytes；大结果用 response.cursor 续取。",
-        "write": "readonly",
-        "sideEffects": "无写入；读取当前模块及一跳快照",
+        "description": "为当前模块构建有界上下文：扫描当前模块，最多加载一跳上下游快照，不遍历关联模块源码目录；返回文件/字节/token预算、contextHash和同runId真实边界校验回执；不修改业务源码。 所有响应统一支持 response.mode/maxItems/maxBytes；大结果用 response.cursor 续取。",
+        "write": "recorded",
+        "sideEffects": "写本包上下文边界校验回执；业务源码只读，仅读取当前模块及一跳快照",
         "annotations": {
-          "readOnlyHint": true
+          "readOnlyHint": false
         }
       },
       {
@@ -461,7 +476,7 @@
     "items": [
       {
         "name": "init",
-        "args": "[--target <dir>] [--json] [--dry-run] [--force] [--plan-hash <hash> --confirm] [--allow-production-writes]",
+        "args": "[--target <dir>] [--json] [--hosts <ids>] [--editor <id>] [--integration <compact|expanded>] [--mcp|--no-mcp] [--dry-run] [--force] [--plan-hash <hash> --confirm] [--allow-production-writes]",
         "summary": "预览安装受管资产；确认计划后写入",
         "execution": "programmatic",
         "write": "gated",
@@ -469,7 +484,7 @@
       },
       {
         "name": "update",
-        "args": "[--target <dir>] [--json] [--dry-run] [--force] [--plan-hash <hash> --confirm] [--allow-production-writes]",
+        "args": "[--target <dir>] [--json] [--hosts <ids>] [--editor <id>] [--integration <compact|expanded>] [--mcp|--no-mcp] [--dry-run] [--force] [--plan-hash <hash> --confirm] [--allow-production-writes]",
         "summary": "按 manifest 增量升级并保护本地修改",
         "execution": "programmatic",
         "write": "gated",
@@ -502,7 +517,7 @@
       {
         "name": "validate",
         "args": "[path] [--target <dir>] [--json] [--rules <B1,B2>] [--run-id <id>] [--strict] [--quick] [--staged] [--format <text|json|sarif|markdown>] [--output <file>]",
-        "summary": "执行 B1~B32 规则、端点及数据库事实源审计",
+        "summary": "执行 B1~B34、端点及本次变更交付证据检查",
         "execution": "programmatic",
         "write": "recorded",
         "sideEffects": "写本包 runs 校验回执；--output 可写项目内报告；不修改业务源码"
@@ -557,11 +572,11 @@
       },
       {
         "name": "context",
-        "args": "plan [--target <dir>] [--json] [--module <id>] [--task <text>] [--keywords <text>] [--max-files <n>] [--max-bytes <n>] [--max-tokens <n>] [--max-hops <n>]",
+        "args": "plan [--target <dir>] [--json] [--module <id>] [--task <text>] [--keywords <text>] [--max-files <n>] [--max-bytes <n>] [--max-tokens <n>] [--max-hops <n>] [--run-id <id>]",
         "summary": "精准上下文：当前模块及一跳快照",
         "execution": "programmatic",
-        "write": "readonly",
-        "sideEffects": "无写入；不扫描关联模块源码"
+        "write": "recorded",
+        "sideEffects": "写本包上下文边界校验回执；业务源码只读，不扫描关联模块源码"
       },
       {
         "name": "impact",
@@ -605,19 +620,19 @@
       },
       {
         "name": "config",
-        "args": "<init|migrate|doctor|fix> [--target <dir>] [--json] [--project <name>] [--module <id>] [--port <n>] [--datasource-type <oracle|mysql>] [--db-cluster <cx|non_cx|pt>] [--customer <name>] [--overwrite] [--to <customer>] [--from <customer>] [--plan|--apply] [--dry-run] [--probe] [--probe-timeout <ms>] [--plan-hash <hash> --confirm] [--allow-production-writes]",
+        "args": "<init|migrate|doctor|fix> [--target <dir>] [--json] [--run-id <id>] [--project <name>] [--module <id>] [--port <n>] [--datasource-type <oracle|mysql>] [--db-cluster <cx|non_cx|pt>] [--customer <name>] [--overwrite] [--to <customer>] [--from <customer>] [--plan|--apply] [--dry-run] [--probe] [--probe-timeout <ms>] [--plan-hash <hash> --confirm] [--allow-production-writes]",
         "summary": "配置分层、环境迁移、体检与安全修复",
         "execution": "programmatic",
         "write": "gated",
-        "sideEffects": "init/migrate/fix 默认预览、确认后写配置；doctor 默认只读，--probe 额外探测 DB/Redis/Nacos TCP"
+        "sideEffects": "init/migrate/fix 默认预览、确认后写配置；doctor 只读配置并写校验回执，--probe 额外探测 DB/Redis/Nacos TCP"
       },
       {
         "name": "troubleshoot",
-        "args": "\"<keyword>\" | --list",
-        "summary": "错误关键字到诊断步骤",
+        "args": "\"<keyword>\" | --list | --file <relative-log> [--target <dir>] [--json]",
+        "summary": "故障关键字导引或有界本地日志巡检",
         "execution": "programmatic",
         "write": "readonly",
-        "sideEffects": "无写入"
+        "sideEffects": "无写入/无轮询；日志模式只读指定文件最近1MiB，不返回正文，不修改服务"
       },
       {
         "name": "task",

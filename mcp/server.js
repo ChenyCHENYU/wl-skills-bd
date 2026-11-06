@@ -13,9 +13,11 @@
 
 const readline = require("readline");
 const { validateRequest } = require("../lib/json-rpc-request.cjs");
-const { TOOLS, HANDLERS } = require("./registry");
+const { TOOLS, HANDLERS, HOST_TOOLS } = require("./registry");
 const { applyResultBudget, normalizeControls, readCursor } = require("./result-budget");
 const { validateSchema } = require("./schema-validator");
+const { withExecutionReceipt } = require("./tool-result");
+const { withMcpInvocation, formatExecutionReceipt, MCP_RECEIPT_GUIDANCE } = require("../lib/task-observability.cjs");
 const PKG = require("../package.json");
 
 const SUPPORTED_PROTOCOL_VERSIONS = [
@@ -60,23 +62,29 @@ async function dispatchTool(id, toolName, toolArgs) {
 
   try {
     const handlerResult = toolArgs.response && toolArgs.response.cursor
-      ? readCursor(toolName, toolArgs.response.cursor, normalizeControls(toolArgs.response).maxBytes)
-      : await desc.handle(toolArgs);
+      ? readCursor(toolName, toolArgs.response.cursor, normalizeControls(toolArgs.response).maxBytes,
+        formatExecutionReceipt({}, { tool: toolName, mcpOutcome: "continuation" }), toolArgs.runId)
+      : await withMcpInvocation(toolName, () => desc.handle(toolArgs));
     const normalized =
       typeof handlerResult === "string" ? { text: handlerResult } : handlerResult;
     const budgeted = toolArgs.response && toolArgs.response.cursor
-      ? normalized
-      : applyResultBudget(toolName, toolArgs.response, normalized);
+      ? (normalized.isError ? withExecutionReceipt(normalized, toolName) : normalized)
+      : applyResultBudget(toolName, toolArgs.response, withExecutionReceipt(normalized, toolName));
+    if (desc.outputSchema && !validateSchema(desc.outputSchema, budgeted.structuredContent).valid) {
+      const runId = normalized.structuredContent?.runId || normalized.structuredContent?.notice?.runId;
+      throw new Error(`MCP 输出契约验证失败；如操作可能已执行，请查询状态后再重试${runId ? `（runId=${runId}）` : ""}`);
+    }
     sendResult(id, {
-      content: [{ type: "text", text: budgeted.text }],
+      content: [...(budgeted.receiptText ? [{ type: "text", text: budgeted.receiptText }] : []), { type: "text", text: budgeted.text }],
       ...(budgeted.structuredContent
         ? { structuredContent: budgeted.structuredContent }
         : {}),
       ...(budgeted.isError ? { isError: true } : {}),
     });
   } catch (e) {
+    const failed = withExecutionReceipt({ text: `❌ 工具执行异常: ${e.message}`, isError: true }, toolName);
     sendResult(id, {
-      content: [{ type: "text", text: `❌ 工具执行异常: ${e.message}` }],
+      content: [{ type: "text", text: failed.text }],
       isError: true,
     });
   }
@@ -109,7 +117,7 @@ function initialize(id, params) {
     capabilities: { tools: {} },
     serverInfo: { name: "wl-skills-bd", version: PKG.version },
     instructions:
-      "后端工程闭环工具。接入约定：1) 首次使用先调用 wls_be_capabilities 获取能力清单（Skill 触发词/状态/路径、规则范围、CLI 命令、推荐读取顺序）；2) 任务先调用 wls_be_task（task 持久化计划，route/explain 只读），编辑前展示返回 notice 的包版本/判定/技能与规则/目标/runId/待检查项，按其规则子集与安全写链执行，结束用同 runId 的真实检查和 status 回执收尾；3) 只读工具可直接调用；4) codegen/safe-fix/contract migrate/config/catalog/review 等写工具默认只预览，正式写入必须携带同一 planHash 与 confirmApply=true，状态漂移时零写入，cursor 不授予写权限；5) 大结果默认 summary，用 response.cursor 续取而非重跑。",
+      "后端工程闭环工具。用 wls_be_capabilities 查能力；用 wls_be_task 判定任务，按选中规则执行并用同 runId 查状态。只读工具可直接调用。写入默认预览，正式写入需要同一 planHash 与 confirmApply=true；状态漂移时零写入。大结果用 response.cursor 续取。" + MCP_RECEIPT_GUIDANCE,
   });
 }
 
@@ -119,7 +127,7 @@ async function handleMessage(msg) {
   if (validated.notification) return;
   const { id, method, params } = validated.request;
   if (method === "initialize") return initialize(id, params);
-  if (method === "tools/list") return sendResult(id, { tools: TOOLS });
+  if (method === "tools/list") return sendResult(id, { tools: HOST_TOOLS });
   if (method === "tools/call")
     return dispatchTool(id, params.name, params.arguments === undefined ? {} : params.arguments);
   if (method === "ping") return sendResult(id, {});

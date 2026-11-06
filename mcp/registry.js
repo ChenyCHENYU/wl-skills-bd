@@ -6,6 +6,22 @@ const { handleValidate } = require("./tools/beRulesTools");
 const { handleCatalog, handleCodegen, handleCommit, handleConfig, handleContext, handleContract, handleDbPreview, handleDoctor, handleExportPermissions, handleFix, handleReview, handleTask, handleTest, handleTroubleshoot } = require("./tools/lifecycleTools");
 const capabilities = require("../files/.wl-skills-bd/capabilities.json");
 const { withResponseControls } = require("./result-budget");
+const { projectMcpToolSchema } = require("../lib/schema-validation.cjs");
+const receipt = require("../lib/task-observability.schema.json");
+
+const text = { type: "string", minLength: 1 };
+const count = { type: "integer", minimum: 0 };
+const resultOutput = {
+  type: "object", required: ["response"],
+  properties: {
+    ok: { type: "boolean" }, runId: { type: ["string", "null"] }, state: text,
+    executionStatus: text, validationStatus: text,
+    response: { type: "object", properties: {
+      nextCursor: { type: ["string", "null"] }, truncated: { type: "boolean" },
+      cursorExpired: { type: "boolean" }, returnedBytes: count, chunkOffset: count, chunkBytes: count,
+    } },
+  },
+};
 
 const PACKAGE_ROOT = path.resolve(__dirname, "..");
 const STANDARDS_ROOT = path.join(PACKAGE_ROOT, "files", ".github", "standards");
@@ -35,6 +51,15 @@ const validateTool = {
   sideEffects: "写本包 runs 校验回执；只读业务源码，不执行 Maven",
   name: "wls_be_validate",
   description: `只读扫描后端工程 ${capabilities.backendRules.displayRange}；规则子集在扫描前短路，默认返回摘要，quick/staged/changed 会明确标记 partial 覆盖。`,
+  outputSchema: { ...resultOutput, properties: { ...resultOutput.properties,
+    status: { enum: ["failed", "partial", "warning", "passed"] },
+    coverage: { type: "object", required: ["status"], properties: { status: { enum: ["partial", "complete"] } } },
+    error: { type: ["integer", "string"] }, warn: count, total: count,
+    receipt: { type: "object", required: ["kind", "runId", "executionStatus", "validationStatus"], properties: {
+      kind: { const: "tool-finished" }, runId: receipt.properties.runId,
+      executionStatus: receipt.properties.executionStatus, validationStatus: receipt.properties.validationStatus,
+    } },
+  } },
   inputSchema: {
     type: "object",
     properties: {
@@ -207,7 +232,7 @@ const templatesTool = {
   write: "readonly",
   sideEffects: "无写入；读取本包模板",
   name: "wls_be_templates",
-  description: "查询 16 个确定性代码/DDL/测试模板。无参返回 README；name 必须来自固定白名单。只读。",
+  description: `查询 ${Object.keys(TEMPLATE_MAP).length} 个确定性代码/DDL/测试模板。无参返回 README；name 必须来自固定白名单。只读。`,
   inputSchema: {
     type: "object",
     properties: { name: { type: "string", enum: Object.keys(TEMPLATE_MAP) } },
@@ -259,16 +284,17 @@ const exportPermissionsTool = {
 
 const configTool = {
   write: "gated",
-  sideEffects: "init/migrate/fix 需计划确认后写配置；doctor 默认只读，probe 额外执行 TCP 探测",
+  sideEffects: "init/migrate/fix 需计划确认后写配置；doctor 只读配置并写校验回执，probe 额外执行 TCP 探测",
   name: "wls_be_config",
   description: "配置分层与多环境管理（v0.12）：doctor 体检 L0~L8、init 生成骨架、migrate 客户迁移、fix 明文密码修复。详见 standards/25。",
   inputSchema: {
     type: "object",
     required: ["subcommand"],
     properties: {
+      runId: { type: "string", description: "沿用任务runId；省略时继承当前已选择任务" },
       subcommand: { type: "string", enum: ["doctor", "init", "migrate", "fix"] },
       probe: { type: "boolean", description: "doctor 子命令：开启 DB/Redis/Nacos TCP 连通性探测" },
-      probeTimeoutMs: { type: "number", description: "doctor 探测超时毫秒，默认 3000" },
+      probeTimeoutMs: { type: "integer", minimum: 1, maximum: require("../lib/config-probe").MAX_TIMEOUT_MS, description: "doctor 探测超时毫秒，默认 3000；须先确定唯一运行环境" },
       project: { type: "string", description: "init 子命令：工程名" },
       module: { type: "string", description: "init 子命令：业务模块" },
       port: { type: "number", description: "init 子命令：端口" },
@@ -289,14 +315,15 @@ const configTool = {
 
 const troubleshootTool = {
   write: "readonly",
-  sideEffects: "无写入；返回诊断建议",
+  sideEffects: "无写入/无轮询；日志模式只读指定项目文件最近1MiB，不返回正文或修改服务",
   name: "wls_be_troubleshoot",
-  description: "故障排查导引（v0.12）：根据错误关键字匹配诊断树，输出可能原因与排查步骤。覆盖 DB/Redis/Nacos/K8s/端口/Bean/Profile/Flyway/Feign/MQ 常见错误。",
+  description: "故障关键字诊断或有界本地日志巡检。logFile 显式指定项目内日志时分类崩溃、OOM、栈溢出、异常重启、数据库、消息和性能信号；输出行号/哈希/处置建议，不返回正文，不把未命中当系统健康。",
   inputSchema: {
     type: "object",
     properties: {
       keyword: { type: "string", description: "错误关键字（如 Communications link failure / NacosException / CrashLoopBackOff）" },
       list: { type: "boolean", description: "列出所有诊断项" },
+      logFile: { type: "string", minLength: 1, description: "项目内 .log/.txt/.out/.jsonl 文件相对路径；与 keyword/list 互斥，不访问远程服务" },
     },
     additionalProperties: false,
   },
@@ -308,6 +335,11 @@ const taskTool = {
   sideEffects: "task 写本包 runs 计划/preflight；route/explain/status/list 只读；不执行或授权业务写入",
   name: "wls_be_task",
   description: "任务判定与可观测性：覆盖全部13个 Skill，输出 matched/baseline/ambiguous/gap/not-applicable、runId、规则、候选与未验证项；mode=status 读取真实回执。只写本包观测状态；实际写入必须走 codegen/safe-fix/config 的计划、确认与回滚门。",
+  outputSchema: { ...resultOutput, properties: { ...resultOutput.properties,
+    notice: receipt.definitions.notice,
+    records: { type: "array", items: { type: "object" } },
+    pendingChecks: { type: "array", items: text },
+  }, definitions: { scope: receipt.definitions.scope } },
   inputSchema: {
     type: "object",
     properties: {
@@ -352,15 +384,16 @@ const catalogTool = {
 };
 
 const contextTool = {
-  write: "readonly",
-  sideEffects: "无写入；读取当前模块及一跳快照",
+  write: "recorded",
+  sideEffects: "写本包上下文边界校验回执；业务源码只读，仅读取当前模块及一跳快照",
   name: "wls_be_context",
-  description: "为当前模块构建有界上下文：扫描当前模块，最多加载一跳上下游快照，不遍历关联模块源码目录；返回文件/字节/token 预算和 contextHash。只读。",
+  description: "为当前模块构建有界上下文：扫描当前模块，最多加载一跳上下游快照，不遍历关联模块源码目录；返回文件/字节/token预算、contextHash和同runId真实边界校验回执；不修改业务源码。",
   inputSchema: {
     type: "object",
     required: ["module"],
     properties: {
       module: { type: "string", pattern: "^[a-z][a-zA-Z0-9]*$" },
+      runId: { type: "string", minLength: 1, maxLength: 128 },
       task: { type: "string" },
       keywords: { type: "array", items: { type: "string" }, uniqueItems: true },
       maxFiles: { type: "integer", minimum: 3, maximum: 200 },
@@ -423,7 +456,7 @@ const capabilitiesTool = {
     additionalProperties: false,
   },
   handle(args) {
-    const manifest = JSON.parse(fs.readFileSync(path.join(PACKAGE_ROOT, "files", ".wl-skills-bd", "capabilities.json"), "utf8"));
+    const manifest = require("../lib/resources").capabilitiesFor(require("./project-root").projectRoot());
     if (args.section) {
       const value = manifest[args.section];
       if (value === undefined) return { text: `❌ 无分区 ${args.section}`, isError: true, structuredContent: { ok: false, state: "invalid-input" } };
@@ -435,10 +468,12 @@ const capabilitiesTool = {
 
 const DEFINITIONS = [capabilitiesTool, validateTool, reviewTool, doctorTool, codegenTool, contractTool, fixTool, standardsTool, templatesTool, dbPreviewTool, exportPermissionsTool, configTool, troubleshootTool, taskTool, catalogTool, contextTool, commitTool, testTool].map(withResponseControls);
 const HANDLERS = Object.fromEntries(DEFINITIONS.map((tool) => [tool.name, tool]));
-const TOOLS = DEFINITIONS.map(({ name, description, inputSchema, write, sideEffects }) => ({
+const TOOLS = DEFINITIONS.map(({ name, description, inputSchema, outputSchema, write, sideEffects }) => ({
   name, description, inputSchema,
+  ...(outputSchema ? { outputSchema } : {}),
   annotations: { readOnlyHint: write === "readonly" },
   _meta: { "wl/sideEffects": { write, summary: sideEffects } },
 }));
 
-module.exports = { HANDLERS, TOOLS };
+const HOST_TOOLS = TOOLS.map(projectMcpToolSchema);
+module.exports = { HANDLERS, TOOLS, HOST_TOOLS };

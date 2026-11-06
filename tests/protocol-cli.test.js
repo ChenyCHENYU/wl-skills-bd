@@ -32,6 +32,44 @@ test("describe 保留五个原操作并追加稳定 execute 入口", () => {
   assert.ok(described.errorCodes.includes("unsupported-protocol"));
 });
 
+test("公开 describe 的 13 个技能说明、触发词和资源与能力目录及任务 preflight 同源", () => {
+  const { discoverCapabilities, readFrontmatter } = require("../lib/capabilities");
+  const packageRoot = path.resolve(__dirname, "..");
+  const source = discoverCapabilities(packageRoot).skills.items;
+  const snapshot = require("../files/.wl-skills-bd/capabilities.json").skills.items;
+  const described = protocol.describe();
+  assert.equal(source.length, 13);
+  assert.equal(described.inventory.skills.length, source.length);
+  assert.deepEqual(source, snapshot);
+  assert.deepEqual(described.inventory.loadErrors, []);
+  for (const skill of source) {
+    const published = described.inventory.skills.find(item => item.id === skill.name);
+    assert.ok(published, skill.name);
+    assert.ok(typeof published.description === "string" && published.description.trim().length > 20, skill.name);
+    assert.ok(!/^[>|][+-]?$/.test(published.description.trim()), skill.name);
+    assert.equal(published.description, skill.description);
+    assert.equal(published.status, skill.statusLabel);
+    assert.deepEqual(published.triggers, skill.triggers);
+    assert.equal(published.entry, `${skill.installedPath}/SKILL.md`);
+    assert.equal(published.resourcePath, path.join(packageRoot, skill.path, "SKILL.md"));
+    const metadata = readFrontmatter(published.resourcePath);
+    assert.equal(metadata.name, skill.name);
+    assert.equal(metadata.description, published.description);
+    const executorIds = described.inventory.executors.filter(executor => executor.when?.skills?.includes(skill.name)).map(executor => executor.id);
+    assert.deepEqual(published.executorIds, executorIds);
+    assert.equal(published.execution, executorIds.length ? "programmatic" : "instructional");
+  }
+  assert.equal(described.inventory.skills.find(item => item.id === "api-design-be").execution, "instructional", "文档已落地不等于已有公开执行器映射");
+  const router = require("../lib/task-router");
+  for (const task of Object.values(router.TASK_TYPES)) {
+    for (const selected of router.buildPreflightEvidence(task).skills) {
+      const skill = described.inventory.skills.find(item => item.id === selected.name);
+      assert.equal(selected.file, skill.resourcePath, `${task.id}: ${selected.name}`);
+      assert.equal(fs.statSync(skill.resourcePath).isFile(), true);
+    }
+  }
+});
+
 test("route 只读判定返回六类状态之一且不落 run 记录", () => {
   const root = tempRoot();
   const envelope = protocol.request({ operation: "route", projectRoot: root, task: "为契约生成新增和修改代码" }, runOperation);
@@ -60,17 +98,24 @@ test("doctor-host 运行时按指定 host 诊断", () => {
 
 test("CLI doctor-host --host claude 透传（回归：不得回落 codex）", () => {
   const root = tempRoot();
-  const run = spawnSync(process.execPath, [BIN, "doctor-host", "--host", "claude", "--target", root], { encoding: "utf8" });
+  const run = spawnSync(process.execPath, [BIN, "doctor-host", "--host", "claude", "--target", root, "--json"], { encoding: "utf8" });
   const report = JSON.parse(run.stdout);
+  assert.equal(run.status, 1, "Missing static project entry must not return success");
   assert.equal(report.host, "claude");
   assert.ok(report.entries.some((entry) => entry.path === "CLAUDE.md"));
   assert.ok(!report.entries.some((entry) => entry.path === "AGENTS.md"));
 });
 
-test("CLI doctor-host 缺省仍为 codex", () => {
+test("CLI doctor-host 缺省不猜宿主，机器调用显式使用 JSON", () => {
   const root = tempRoot();
-  const run = spawnSync(process.execPath, [BIN, "doctor-host", "--target", root], { encoding: "utf8" });
-  assert.equal(JSON.parse(run.stdout).host, "codex");
+  const run = spawnSync(process.execPath, [BIN, "doctor-host", "--target", root, "--json"], { encoding: "utf8" });
+  const report = JSON.parse(run.stdout);
+  assert.equal(run.status, 1, "Missing actual host must not return success");
+  assert.equal(report.host, "unspecified");
+  assert.equal(report.hostProfile.status, "needs-host");
+  assert.ok(report.hostProfile.help.some(item => item.includes("插件")));
+  const visible = spawnSync(process.execPath, [BIN, "doctor-host", "--target", root], { encoding: "utf8" });
+  assert.ok(visible.stdout.includes("[WL 宿主诊断]"));
 });
 
 test("CLI protocol describe 输出统一信封", () => {
@@ -122,7 +167,7 @@ test("route 支持 type-only（保留原入口条件式输入）", () => {
   const root = tempRoot();
   const envelope = protocol.request({ operation: "route", projectRoot: root, type: "project-context" }, runOperation);
   assert.equal(envelope.ok, true);
-  assert.equal(envelope.result.decision.status, "gap");
+  assert.equal(envelope.result.decision.status, "matched");
   const missing = protocol.request({ operation: "route", projectRoot: root }, runOperation);
   assert.equal(missing.error.code, "missing-input");
 });

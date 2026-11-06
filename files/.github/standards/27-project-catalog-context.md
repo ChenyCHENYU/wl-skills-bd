@@ -78,7 +78,7 @@ wl-skills-bd context plan --module order --task "增加订单创建接口" --key
 
 契约/迁移事实根统一由 Source Index 解析。启用 Catalog 后只相信显式 `contractRoots`；旧项目才使用受控默认目录，禁止缓存层扩大扫描范围。
 
-- 进程内缓存用于同一 MCP 会话重复调用；持久化缓存仅写 `.wl-skills-bd/.state/`，不属于受管源码事实。
+- 进程内缓存用于同一 MCP 会话重复调用；运行回执与缓存仅写 `.wl-skills/state/bd/`，不属于受管源码事实。
 - 缓存键包含事实根，文件快照包含 dev/inode/size/mtime/ctime；任一变化必须真实重建。
 - 缓存损坏、权限不足、只读文件系统或显式禁用时安全退化为真实扫描，不得返回陈旧结果或把缓存错误冒充事实源错误。
 - 缓存文件必须原子写、0600 临时文件并跳过 symlink；扫描器排除 `.state`，避免自污染。

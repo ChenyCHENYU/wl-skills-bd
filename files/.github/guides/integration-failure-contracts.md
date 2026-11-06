@@ -17,11 +17,26 @@
 - `payload`：UTF-8 入口字节、持久化字节及批量记录数；
 - `fields`、`quantities`、`time`：字符容量、单位/小数位、源时间格式/时区；
 - `mappings`：字段所有者、来源、未知映射拒绝/待处理；批准默认值必须有 `approvalRef`；
-- `scenarios`：正常、前置失败、未知结果、重复、边界及必要的组织隔离。
+- `scenarios`：正常、前置失败、未知结果、重复、边界及必要的组织隔离；
+- `delivery`、`activation`、`guards`：投递模式与完成口径、开关状态与实际结果、条件的职责和来源。
 
 参考 [行为示例](../../.wl-skills-bd/integration-behavior.example.json) 与 [Schema](../../.wl-skills-bd/schemas/integration-behavior.schema.json)。示例容量、单位和步骤只演示格式，不是团队默认业务值。旧契约未采用 `behavior` 时保持兼容。
 
 检查器拒绝步骤自引用/前向引用、入口容量大于存储、无来源默认归属、未知幂等写直接重试，以及带非幂等步骤的整体重放策略。它验证声明的一致性，不能替代调用真实适配器的测试。静态检查无法推断外部系统全部协议，缺少协议时保留 gap。
+
+### 2.1 投递、启用与前置条件
+
+按实际调用选择 `delivery.mode=direct` 或 `outbox`，用 `decisionRef` 指向设计依据，并用 `completion` 区分远端确认和可见的待处理状态。需要 outbox 时，在 `delivery.outbox` 声明 `driverRef`、`recoveryRef` 和 `maxLagSeconds`。对应场景须覆盖提交后退出、认领后退出、没有新请求时的积压清理，以及远端已受理但本地完成回写报错或更新零行。回写失败时保留可核验状态，按已确认的幂等和恢复协议处理。
+
+必经链路可声明 `activation.mode=always-on`。受控暂停或灰度使用 `controlled`，填写 `defaultEnabled`、`disabledOutcome`、`decisionRef` 并验证 `disabled-visible` 场景。默认关闭必须有可见的暂停结果。已有回退路径时实际验证关闭分支的业务效果，静默成功会被行为校验拒绝。
+
+每个 `guards` 条目用 `owner`、`enforcedBy`、`purpose`、`onMissing` 和 `sourceRef` 声明条件。调用方受托执行会阻断业务的提供方条件时，补 `delegationRef`。身份、格式等必填校验与允许后补的主档分别声明，补充信息缺失不能拒绝协议允许的原始事实。已有接口、职责归属与复用原则见 [韧性规范](../standards/22-resilience.md)。
+
+### 2.2 增量扫描与水位
+
+先核对排序键唯一性、字段精度和水位存储含义。对于不可变事件流，有限批次只保存非唯一的时间水位时，`>=` 可能反复读取首批，`>` 可能跳过同一时间的未读记录。优先用项目已有的稳定续页，例如时间加唯一键，并用超过批量上限的同值数据验证跨批推进、无遗漏和重启续读。
+
+以实际扫描并持久化的边界更新水位。对照源字段、JDBC/DTO、序列化和水位存储核实精度，按现行协议保留失败后的可恢复范围。按 ACK 或状态筛选的工作集与不可变流分别验收。`validate --rules B33` 提示可识别的单时间游标 MyBatis 限量查询，恢复和投递行为仍需实际验证。Outbox 场景见 §2.1。
 
 ## 3. 测试远端状态，而不只 mock 成功返回
 
@@ -47,7 +62,7 @@
 
 H2 的事务/参数回归不能证明 Oracle/MySQL 方言正确；方言另留相应数据库证据。外部实连、数据库写入、部署继续遵循用户已经授权的范围。
 
-B20 解析当前扫描范围内的明确类型、Feign 声明和非重载委托，深度4、每入口最多128节点。输出 `transactionAnalysis` 及未解析入口计数；反射、外部 jar、动态代理不是已验证。增量 staged 不做跨文件事务结论。真正注册的 Spring `afterCommit` 回调与本地 Outbox 写入不应误报；自调用不能靠 `NOT_SUPPORTED` 注解假装挂起事务。涉及外部发送或无法解析的 B5 项不得机械补一个大事务。
+B20 解析当前扫描范围内的明确类型、Feign 声明和非重载委托，深度4、每入口最多128节点。输出 `transactionAnalysis` 及未解析入口计数。反射、外部 jar、动态代理需实际验证，增量 staged 不给出跨文件事务结论。真正注册的 Spring `afterCommit` 回调与本地 Outbox 写入不计入同步远调。同类自调用沿用原事务，跨 Bean 的 `NOT_SUPPORTED` 仅暂时挂起外层，外层提交前的同步远调仍需审查。根据下游是否依赖已提交事实核对调用时点，详见 [事务规范](../standards/10-transaction.md)。涉及外部发送或无法解析的 B5 项不得机械补一个大事务。
 
 B17 识别 SQL 执行位置、本地常量别名，以及本文件最多四层有明确参数流的 JDBC/JPA 封装；断言、说明和 SQL 内的注释/字符串不作为执行。动态构造、反射和外部封装仍需项目断言与运行证据，静态扫描不能声称覆盖全部 SQL 路径。
 
@@ -71,6 +86,12 @@ B17 识别 SQL 执行位置、本地常量别名，以及本文件最多四层�
 ```
 
 执行回执采用 [execution-evidence.schema.json](../../.wl-skills-bd/schemas/execution-evidence.schema.json)。`bindingId` 匹配当前 binding，`inputs` 包含 adapter 配置、当前契约及 source/config/test refs 的 SHA256；`reports` 指向带 SHA256 的真实 JUnit XML；`scenarios` 把场景ID映射到唯一成功的 `classname#name`。采用行为契约后，其场景会一起要求执行证据。0测试、失败、过期、输入漂移、报告不一致和未批准跳过均保持未验证。
+
+### 5.1 将关键链路纳入交付门禁
+
+用 `quality-gate.json.requiredIntegrationBindings` 登记项目要求交付的 binding ID，按 [集成治理示例](../../.wl-skills-bd/integration-governance.example.json) 将质量策略、适配配置与契约分别合并到项目当前文件。选定链路声明 `delivery`、`activation` 和 `guards`，用 `callSites` 绑定真实的 `file`、唯一方法 `method` 和实际 `call`，再用 binding `verification` 提交当前输入的 JUnit 回执。关键外部写还需 `remote-state` 和 `provider-rejection`，分别证明目标状态变化和提供方拒绝后的行为。缺绑定、治理声明、调用或执行证据时，完整 review 会阻断。默认空列表保留旧项目行为。
+
+`callSites` 可用 `forbiddenLiteralArguments` 约束实际选中的常量参数，`index` 从零开始。若现行契约允许某分支省略调用，填写项目内 `allowNoCallRef` 并验证 `no-call-approved`。重载方法、条件、循环或回调按实际执行取证；静态定位不能证明每次执行。质量策略、治理决策、驱动/恢复和无调用依据也进入证据指纹，变更后重新取证。
 
 CI 可调用本包 0.x 辅助函数自动采集，不能手填通过数量：
 
@@ -104,6 +125,7 @@ fs.writeFileSync("target/integration-proof.json", JSON.stringify(proof, null, 2)
 - `artifacts` 必须带实际文件路径与 SHA256：`console` 是构建日志，`toolchain` 是同一 CI 工具链的 `mvn -version`，`effectivePom` 是 `help:effective-pom` 的 XML，`activeProfiles` 是 `help:active-profiles` 输出。所有步骤检查真实退出状态，禁止用另一条成功命令覆盖构建失败。
 - `requireArtifact` 时还需 `artifacts.application`，对应明确的待交付 jar/war/zip；附件指纹不能代替 classpath、应用启动或远程冒烟。
 - 检查实际目标 Java、编译 target/release、已激活 profile、所需插件目标的执行标记、测试及项目策略绑定。仅写了 `-Pwl-quality`、只有模板文件或 `BUILD SUCCESS` 都不足以通过。
+- 策略声明且本轮证据实际执行对应 `check` 时，review 形成 J2（Checkstyle）、J3（PMD）、J4（SpotBugs）、J5（Spotless）、J8（JaCoCo）回执。Surefire 执行记录只说明测试目标运行，J1 的 ArchUnit 仍需自己的检查证据。
 - Maven 命令行用户属性可能未反映到 effective POM 的属性表。若二者不同，须提供实际 `argv` 与一致的 javac target 输出；不能只凭 `-D` 声明或只读 POM 就认定兼容。
 
 这些证据缺口不能登记为历史基线或豁免来冒充完成。独立 JDK17 runner 使用自己的构建范围与策略，不混入 Java8 业务工程。源码、打包、部署和发布后 HTTP 验证分开报告。

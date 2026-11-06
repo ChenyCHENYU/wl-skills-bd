@@ -2,6 +2,7 @@
 
 const assert = require("assert");
 const path = require("path");
+const { spawnSync } = require("node:child_process");
 const testCodegen = require("../lib/test-codegen");
 const { loadContract } = require("../lib/contract");
 
@@ -46,6 +47,13 @@ console.log("✅ test-codegen：无 customOperations 时只给 smoke + 引导");
   assert.strictEqual(batchScenarios.length, 2, "batch 2 场景");
   assert.ok(batchScenarios.some((s) => s.kind === "batch-success"), "含批量成功场景");
   assert.ok(batchScenarios.some((s) => s.kind === "batch-atomic-reject"), "含批量整体拒绝场景");
+
+  const relative = path.relative(ROOT, path.join(examplesDir, "sale-order-master.contract.json"));
+  const cli = spawnSync(process.execPath, [path.join(ROOT, "bin/wl-skills-bd.js"), "test", "scenarios", relative, "--target", ROOT, "--json"], { encoding: "utf8" });
+  assert.strictEqual(cli.status, 0, cli.stderr);
+  const scenarios = JSON.parse(cli.stdout);
+  assert.deepStrictEqual(scenarios, testCodegen.listServiceTestScenarios(relative, { projectRoot: ROOT }));
+  assert.strictEqual(scenarios.operations.flatMap((operation) => operation.scenarios).length, 6);
 }
 
 console.log("✅ test-codegen：customOperations 正常路径/前置拒绝/原子 batch 场景矩阵正确");

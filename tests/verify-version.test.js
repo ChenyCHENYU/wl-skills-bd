@@ -49,7 +49,7 @@ function run() {
     const gateway = path.join(fixture, "files/.agents/skills/wl-skills-bd/SKILL.md");
     const original = fs.readFileSync(gateway, "utf8");
     const version = require("../package.json").version;
-    const currentCommand = `npx --yes @agile-team/wl-skills-bd@${version}`;
+    const currentCommand = `npx --offline --yes --package @agile-team/wl-skills-bd@${version}`;
     assert.ok(original.includes(currentCommand), "真实 gateway 必须使用已验收的当前包 pin");
     const check = () => spawnSync(process.execPath, [path.join(fixture, "scripts/verify-version.js")], {
       cwd: fixture,

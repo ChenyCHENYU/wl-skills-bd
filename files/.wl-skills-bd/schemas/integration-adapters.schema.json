@@ -91,6 +91,29 @@
           "testRefs": { "$ref": "#/$defs/paths" },
           "runtimeEvidenceRefs": { "$ref": "#/$defs/paths" },
           "requiredCapabilities": { "$ref": "#/$defs/strings" },
+          "callSites": {
+            "type": "array", "maxItems": 50,
+            "items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["file", "method", "call"],
+              "properties": {
+                "file": { "$ref": "#/$defs/relativePath" },
+                "method": { "type": "string", "pattern": "^[A-Za-z_$][\\w$]*$" },
+                "call": { "type": "string", "pattern": "^[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)+$" },
+                "allowNoCallRef": { "$ref": "#/$defs/relativePath" },
+                "forbiddenLiteralArguments": {
+                  "type": "array", "maxItems": 50,
+                  "items": {
+                    "type": "object", "additionalProperties": false, "required": ["call", "index"],
+                    "properties": {
+                      "call": { "type": "string", "pattern": "^[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)+$" },
+                      "index": { "type": "integer", "minimum": 0, "maximum": 30 }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "verification": {
             "type": "object", "additionalProperties": false, "required": ["reportRefs"],
             "properties": {

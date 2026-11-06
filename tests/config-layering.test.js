@@ -17,6 +17,23 @@ function withRoot(fn) {
   try { fn(root); } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 
+// These successful write fixtures explicitly own/authorize their configuration.
+// Missing-ownership zero-write behavior is covered in change-readiness.test.js.
+function authorizedPlan(root, build) {
+  const engine = require("../lib/change-readiness");
+  const { hashFile } = require("../lib/manifest");
+  const first = build();
+  const refs = first.actions.filter(item => engine.configPath(item.rel)).map(item => item.rel);
+  const authorizationRef = "docs/config-authorization.md";
+  fs.mkdirSync(path.join(root, "docs"), { recursive: true });
+  fs.writeFileSync(path.join(root, authorizationRef), "Fixture operations owner authorizes this exact configuration plan.");
+  const inputs = Object.fromEntries(refs.map(rel => [rel, fs.existsSync(path.join(root, rel)) ? hashFile(path.join(root, rel)) : null]));
+  inputs[authorizationRef] = hashFile(path.join(root, authorizationRef));
+  fs.mkdirSync(path.join(root, ".wl-skills-bd"), { recursive: true });
+  fs.writeFileSync(path.join(root, engine.EVIDENCE), JSON.stringify({ schemaVersion: 1, inputs, configuration: refs.map(file => ({ file, owner: "fixture-operations", authorizationRef })) }));
+  return build();
+}
+
 // ─── 1. config-layering：明文密码扫描 ───
 withRoot((root) => {
   const bootstrap = path.join(root, "src", "main", "resources", "bootstrap.yml");
@@ -223,7 +240,7 @@ withRoot((root) => {
   assert.strictEqual(nacosDiff.to, "nacos-huaxin:8848");
 
   // 迁移计划
-  const plan = envMatrix.buildMigrationPlan(root, { to: "huaxin" });
+  const plan = authorizedPlan(root, () => envMatrix.buildMigrationPlan(root, { to: "huaxin" }));
   assert.strictEqual(plan.ok, true);
   assert.strictEqual(plan.from, "internal");
   assert.strictEqual(plan.to, "huaxin");
@@ -278,13 +295,13 @@ console.log("✅ env-matrix：校验失败场景通过");
 
 // ─── 5. config-init：骨架生成 ───
 withRoot((root) => {
-  const plan = configInit.buildInitPlan(root, {
+  const plan = authorizedPlan(root, () => configInit.buildInitPlan(root, {
     project: "wl-sale",
     module: "sale",
     port: 10000,
     datasourceType: "mysql",
     customer: "internal",
-  });
+  }));
   assert.strictEqual(plan.ok, true);
   assert.ok(plan.actions.length >= 8, "bootstrap+application+logback+5×env+matrix+gitignore");
   const applied = configInit.applyInitPlan(plan, { projectRoot: root, confirm: true, planHash: plan.planHash });
@@ -314,15 +331,15 @@ withRoot((root) => {
 });
 
 withRoot((root) => {
-  const unknown = configInit.buildInitPlan(root, { project: "wl-unknown", module: "unknown" });
+  const unknown = authorizedPlan(root, () => configInit.buildInitPlan(root, { project: "wl-unknown", module: "unknown" }));
   assert.strictEqual(unknown.ok, false, "未知业务域禁止静默默认 pt");
   assert.strictEqual(unknown.reason, "db-cluster-required");
-  const explicit = configInit.buildInitPlan(root, { project: "wl-unknown", module: "unknown", dbCluster: "non_cx" });
+  const explicit = authorizedPlan(root, () => configInit.buildInitPlan(root, { project: "wl-unknown", module: "unknown", dbCluster: "non_cx" }));
   assert.strictEqual(explicit.ok, true, "未知业务域显式 dbCluster 后可生成");
   assert.strictEqual(explicit.dbCluster, "non_cx");
-  const mdm = configInit.buildInitPlan(root, { project: "wl-mdm", module: "mdm" });
+  const mdm = authorizedPlan(root, () => configInit.buildInitPlan(root, { project: "wl-mdm", module: "mdm" }));
   assert.strictEqual(mdm.dbCluster, "pt", "平台模块必须推断 pt");
-  const steelmaking = configInit.buildInitPlan(root, { project: "wl-produce", module: "pl" });
+  const steelmaking = authorizedPlan(root, () => configInit.buildInitPlan(root, { project: "wl-produce", module: "pl" }));
   assert.strictEqual(steelmaking.dbCluster, "cx", "wl-produce 的 pl 子模块必须按项目业务域推断 cx");
 });
 
@@ -333,13 +350,13 @@ withRoot((root) => {
   const local = path.join(root, ".wl-skills-bd/profile.local.json");
   const configure = (deletedValue) => fs.writeFileSync(local, JSON.stringify({ schemaVersion: 1, profileId: "jh4j3-openapi3", softDelete: { column: "DELETE_FLAG", javaField: "deleteFlag", activeValue: 0, deletedValue } }));
   configure(4);
-  const plan = configInit.buildInitPlan(root, { project: "wl-produce", module: "pl" });
+  const plan = authorizedPlan(root, () => configInit.buildInitPlan(root, { project: "wl-produce", module: "pl" }));
   const application = plan.actions.find((item) => item.kind === "application").content;
   assert.match(application, /logic-delete-field: deleteFlag/);
   assert.match(application, /logic-delete-value: 4/);
   assert.match(application, /logic-not-delete-value: 0/);
   configure(1);
-  const next = configInit.buildInitPlan(root, { project: "wl-produce", module: "pl" });
+  const next = authorizedPlan(root, () => configInit.buildInitPlan(root, { project: "wl-produce", module: "pl" }));
   assert.notStrictEqual(next.planHash, plan.planHash, "profile 变化必须使旧计划失效");
   assert.match(next.actions.find((item) => item.kind === "application").content, /logic-delete-value: 1/);
 });
@@ -347,7 +364,7 @@ withRoot((root) => {
 // ─── 6. config-doctor：全链路体检 ───
 withRoot((root) => {
   // 先 init
-  const initPlan = configInit.buildInitPlan(root, { project: "wl-test", module: "test", port: 9101, datasourceType: "mysql", dbCluster: "pt", customer: "internal" });
+  const initPlan = authorizedPlan(root, () => configInit.buildInitPlan(root, { project: "wl-test", module: "test", port: 9101, datasourceType: "mysql", dbCluster: "pt", customer: "internal" }));
   configInit.applyInitPlan(initPlan, { projectRoot: root, confirm: true, planHash: initPlan.planHash });
   // 故意加明文密码
   fs.appendFileSync(path.join(root, "src/main/resources/bootstrap.yml"), "\nspring:\n  redis:\n    password: plaintext123\n");
@@ -371,7 +388,7 @@ withRoot((root) => {
 console.log("✅ config-doctor：全链路体检 L0~L8 通过");
 
 withRoot((root) => {
-  const initPlan = configInit.buildInitPlan(root, { project: "wl-test", module: "test", port: 9101, datasourceType: "mysql", dbCluster: "pt", customer: "internal" });
+  const initPlan = authorizedPlan(root, () => configInit.buildInitPlan(root, { project: "wl-test", module: "test", port: 9101, datasourceType: "mysql", dbCluster: "pt", customer: "internal" }));
   configInit.applyInitPlan(initPlan, { projectRoot: root, confirm: true, planHash: initPlan.planHash });
   const resources = path.join(root, "src/main/resources");
   fs.writeFileSync(path.join(resources, "application-risk.yml"), [
@@ -401,7 +418,7 @@ withRoot((root) => {
     "  datasource:",
     "    password: dbPassword123",
   ].join("\n"));
-  const plan = configFix.buildFixPlan(root);
+  const plan = authorizedPlan(root, () => configFix.buildFixPlan(root));
   assert.ok(plan.summary.total >= 2, `至少 2 处明文，实际 ${plan.summary.total}`);
   assert.strictEqual(configFix.applyFixPlan(plan, { projectRoot: root, confirm: true }).reason, "plan-hash-mismatch");
   const applied = configFix.applyFixPlan(plan, { projectRoot: root, confirm: true, planHash: plan.planHash });
@@ -473,7 +490,7 @@ console.log("✅ config-probe：TCP 探测 + 地址解析通过");
 // ─── 10. 端到端：init → migrate → doctor 闭环 ───
 withRoot((root) => {
   // init
-  const initPlan = configInit.buildInitPlan(root, { project: "wl-prod", module: "mdm", port: 9101, datasourceType: "mysql", customer: "internal" });
+  const initPlan = authorizedPlan(root, () => configInit.buildInitPlan(root, { project: "wl-prod", module: "mdm", port: 9101, datasourceType: "mysql", customer: "internal" }));
   configInit.applyInitPlan(initPlan, { projectRoot: root, confirm: true, planHash: initPlan.planHash });
 
   // 手动补一个 huaxin 客户到 matrix（用纯缩进格式，parseYamlToObject 支持）
@@ -519,7 +536,7 @@ withRoot((root) => {
   fs.writeFileSync(matrixFile, withHuaxin);
 
   // migrate internal → huaxin
-  const migratePlan = envMatrix.buildMigrationPlan(root, { to: "huaxin" });
+  const migratePlan = authorizedPlan(root, () => envMatrix.buildMigrationPlan(root, { to: "huaxin" }));
   assert.strictEqual(migratePlan.ok, true);
   const migrateResult = envMatrix.applyMigrationPlan(migratePlan, { projectRoot: root, confirm: true, planHash: migratePlan.planHash });
   assert.strictEqual(migrateResult.ok, true, JSON.stringify(migrateResult));

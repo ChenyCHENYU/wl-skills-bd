@@ -1,105 +1,13 @@
-# Copilot Instructions — wl-skills-bd 后端主入口
+# WL Java 后端任务入口
 
-本文件是后端业务工程的统一 AI 入口。首次接入先读 `.wl-skills-bd/capabilities.json`（机器能力清单：Skill 触发词/状态/安装路径、MCP 工具、CLI 命令、读取顺序），或调用 `wls_be_capabilities` / `wl-skills-bd capabilities --json`。具体场景先查 `.github/skills/_registry.md`，再按 `.github/standards/index.md` 懒加载相关规范；不要一次读完全部 30 条。存量契约先 inspect 分类，只有 crud 可进入代码生成。
+只用于目标项目自身已接入 `@agile-team/wl-skills-bd` 的 Java 后端任务；不继承父工作区或兄弟项目。原生发现入口为 `.agents/skills/wl-skills-bd/SKILL.md`，其中说明本地优先与已有同版本离线缓存的执行方式。入口、模型名称或安装成功不证明本次技能已加载。
 
-## 技术基线
+从实际项目根调用本包 `task --input "<完整任务>" --target . --json`，或已连接且版本一致的 MCP `wls_be_task`。编辑前展示真实 notice：匹配技能或基础约束、实际工具、待检查项和 runId（版本在详情）；缺少执行器、缓存、输入或版本不一致时明示未执行，不自动下载或切换 latest。
 
-- Java 8、Spring Boot 2、jh4j-cloud 3.1、MyBatis-Plus；
-- OpenAPI 3：`@Tag/@Operation/@Schema`；
-- 返回：`ApiResult.success(message, data)`，业务成功码 2000；
-- 分页：`JhPage<T>`，响应 `data.records/data.total`；
-- Controller → 直接 Service → Mapper，禁止 Controller 直调 Mapper；
-- 租户从 `AuthUtil` 获取，SQL 显式 `COMPANY_ID`；软删列和值读取受管 profile 与 `profile.local.json` 的合并结果（默认 1=有效、0=删除，禁止直接改受管 profile）；
-- UpdateDTO 必须 id/revision，详情 VO 必须返回 revision；受管更新/软删使用包含租户、有效标记和 revision 的显式原子 SQL。
+能力清单使用同一执行器的 `capabilities --json` 或 MCP `wls_be_capabilities`。只读取 task 返回的 canonical Skill 与标准物理路径，规范、模板、schema 默认留在 npm 包内；不要假设项目存在 `.github/skills`、`.github/standards` 或 `.wl-skills-bd/capabilities.json`。项目实际 Profile、契约与配置覆盖项保持有效，不一次加载全部规则。
 
-数据库类型不能猜。Oracle/MySQL、物理库归属与目标 Profile 必须从工程配置和用户上下文确认。
+遵守 task 返回的 action 边界。工程写入继续走 preview → planHash → 明确确认 → 原子写 → 写后复验 → 失败回滚；Agent 不得自行设置 confirmApply 绕过用户评审。DDL 仅生成迁移和只读验证，不执行数据库写入；数据回填、批量修改、权限发布和角色授权保留对应审批。存量契约先 inspect 分类，仅 crud 可进入 codegen；数据库类型、物理库和项目 Profile 必须取实际工程事实，不猜测。
 
-## 生成主流程
+执行真实 `validate` 或对应工具后，用同一 `--run-id` 的 `status --json` 展示检查覆盖、新鲜度、跳过项和未验证项；Java/Maven 门、平台接线与运行行为须有各自实际证据。计划、文件快照、模型声明与宿主发现不能冒充执行或检查通过。一个任务跨已安装且适用的包复用 runId，无需安装兄弟包。
 
-```text
-已评审需求 / 可选 design-model 或前端契约 / 数据模型
-  → wl-contract.json（唯一 codegen 输入）
-  → codegen plan（17+N 产物，零写入）
-  → planHash + 人工确认 → apply
-  → contract diff（前端/OpenAPI/权限）
-  → contract diff --strict（wl-api-contract/OpenAPI/权限/completion）
-  → validate B1~B31
-  → Maven verify -Pwl-quality（J1~J5/J8）
-  → DDL/权限/发布人工卡口
-```
-
-生成前必须读 `.github/guides/codegen-workflow.md`；启用 Catalog 的项目先以当前模块执行 `catalog check/context plan`，不得全仓扫描。前后端协作读 `frontend-backend-contract.md`；MCP 写入规则读 `mcp-workflow.md`。
-
-plan 输出的 `openQuestions` 是机器枚举的业务闭环疑点（空批语义、状态并发、命令防重等）：阻断性疑点必须逐项与用户确认后才能携带 `--questions-reviewed` apply。字段长度/类型以 `docs/db-spec` 为准并可用 `db review` 做逐字段三方对账复核；ALTER 必须通过机器影响分析或登记 `alter.impactRef`。
-
-字段变更先执行 `impact field --module ...` 核对存储容量、所有权、迁移链和精确源码引用。跨系统集成使用契约化逻辑 ID、载荷版本、重试/确认/死信/重放与错误码；使用 `integration inspect/audit` 取代主观判断或全仓重读。平台接线只以项目 `integration-adapters.json` 声明的真实依赖、API、配置、测试和运行证据为准；未配置时不猜 MQ SDK、不自动激活规则。
-
-## Pre-flight
-
-触发 Skill 时先标注模型声明（不能代替工具回执；文件哈希不证明模型读取）：
-
-```text
-模型声明：🚀 已触发 {skill}
-模型声明：✅ 已读取 standards/index.md → 任务类型
-模型声明：✅ 已读取本次必需规范 → 文件列表
-模型声明：✅ 已确认工程 Profile/JDK/Maven/数据库
-⚠️ 本次写入、DDL、权限或破坏性 API 风险与确认点
-```
-
-## 高风险边界
-
-- DDL 只生成正向 Flyway、只读验证 SQL 和人工恢复说明；不得由 AI/MCP 执行数据库写入；
-- ALTER 必须分 expand/contract；contract drop 需 approvalRef，Flyway 版本和既有迁移内容不可变；
-- 数据回填、批量 UPDATE/DELETE、权限发布、角色授权必须走对应审批；
-- Controller 路径/字段/权限变更必须更新后端契约并执行 contract diff；
-- `companyId` 不得来自请求；租户拦截器豁免必须有可验证证据；
-- 不允许把 `${}` 机械替换为 `#{}`，也不允许猜权限码、租户谓词、业务异常或 Javadoc。
-
-## 检查与修复
-
-```bash
-wl-skills-bd doctor
-wl-skills-bd validate . --strict
-wl-skills-bd validate . --format sarif --output reports/backend.sarif
-```
-
-`code-fix-be`/`fix` 的内置自动修复只处理满足严格前置条件的 B3/B5。项目断言的 `safeReplacement` 也必须限制在 evidenceRefs 内且字面 before 恰好命中一次。先 plan，评审 diff，再用同一 planHash + confirm apply；写后复扫不可跳过，失败必须回滚。其他规则转人工、平台模板或结构重构。
-
-精准 `--rules` 会在文件发现前缩小执行面；必须保留 `execution/coverage` 证据。quick/staged/changed 是 partial，最终交付执行 full `review run`，汇总新增/历史问题、适配、供应链和覆盖率。`task` 输出标准 Pipeline 与 pipelineHash；写任务必须经过 approval/apply 双确认。
-
-## MCP（18 个工具）
-
-| 工具 | 作用 |
-|---|---|
-| `wls_be_capabilities` | AI 首次接入的单一能力清单（Skill 触发词/路径、规则范围、CLI 命令、读取顺序） |
-| `wls_be_validate` | B1~B31 只读扫描 |
-| `wls_be_doctor` | 环境与门禁诊断 |
-| `wls_be_codegen` | validate/plan/受控 apply |
-| `wls_be_contract` | seed/inspect/migrate/show/diff/impact/integration-inspect |
-| `wls_be_safe_fix` | B3/B5 受控修复与复扫 |
-| `wls_be_review` | 变更门禁、质量基线、平台适配、项目断言、供应链与修复分级 |
-| `wls_be_standards` | 查询 30 条规范 |
-| `wls_be_templates` | 查询 16 个模板 |
-| `wls_be_db_preview` | 只读 DDL/Expand-Contract 预览 |
-| `wls_be_export_permissions` | 受控导出 kit 权限清单片段 |
-| `wls_be_config` | 配置 doctor/init/migrate/fix；写入需确认 |
-| `wls_be_troubleshoot` | 常见后端故障只读诊断 |
-| `wls_be_task` | 只读任务路由 + Pre-flight 证据（必读文件 sha256）；不得绕过 codegen/safe-fix/config 写链 |
-| `wls_be_catalog` | 模块目录 plan/apply/check/show、分区分页与 integration-audit；默认只扫描当前模块 |
-| `wls_be_context` | 当前模块 + 一跳快照的有界上下文；不扫关联源码 |
-| `wls_be_commit` | 提交消息/range 校验与 Hook doctor |
-| `wls_be_test` | 行为契约测试 gen/scenarios（测行为不测镜像） |
-
-写工具默认只预览，并统一执行 planHash、写前重算、原子写、失败回滚和写后复验。Agent 不得自行把 `confirmApply` 设为 true 来绕过用户评审；pre/prod/production 还必须取得显式工程文件写授权。
-
-所有工具默认传 `response.mode=summary` 并设置合理 `maxItems/maxBytes`；超预算时用 `nextCursor` 续取，不为获取正文重复执行原工具。cursor 只代表读取短期结果，不代表确认写入。
-
-## 方法论
-
-规范以官方/社区最佳实践、团队 standards、机器 Profile 和本次契约为准；存量代码只作为待审计事实，不自动晋升为标准答案。Skill 文档不能承诺执行器未实现的能力。
-
-每次任务执行 `wl-skills-bd task --input "<完整任务>" --json`（或 MCP wls_be_task），持有 runId 后用 `status --run-id <runId> --json` 核验真实检查、输入新鲜度与未验证项；相关但缺能力/规则必须显示 gap 并保留建议。宿主入口诊断用 `doctor --host codex --json`，发现/选中仍须宿主证据。
-
-编辑前必须展示实际 `notice`：包名/版本、判定、Skill 或基础约束、规则编号与名称、目标、runId 和尚未执行的检查；命令失败或版本不一致须明示，不能静默跳过。
-
-同一用户任务跨已安装且适用的包复用同一 `--run-id <id>` 或 `WL_TASK_RUN_ID`；本包仍可独立使用，无需安装其他 WL 包。
+MCP 连接与工具列表在实际宿主中单独验证；默认使用有界 summary 与分页读取，避免为获取正文重复执行写工具。写入沿用已有 planHash、确认和回滚链；技能路由不授予额外业务操作权限。

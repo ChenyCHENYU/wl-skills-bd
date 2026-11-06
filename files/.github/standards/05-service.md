@@ -86,7 +86,16 @@ public String save(XxxCreateDTO dto) {
 - B5：写方法缺事务为 error；只有公开写方法且不存在事务注解冲突时才允许进入条件安全修复。v0.9 扩展识别 release/close/cancel/withdraw/convert/changeStatus/publish/archive/restore/print/send/reset/assign/transfer/lock/unlock/audit/verify 等业务命令前缀。
 - B8：业务层抛裸通用异常，warn。
 - B12：公开业务方法缺业务 Javadoc，warn。
+- B34：可识别的 Spring 组件有多个显式构造器、无无参构造器且未声明构造注入入口，error/manual；不自动猜选生产构造器。
 - J1：跨层/跨模块非法依赖，error。
+
+## 10. 构造注入与真实装配
+
+新增组件或改变构造器集合时，核对实际编译后的构造器和注入选择。单构造器通常不必加 `@Autowired`；多个构造器有合法无参回退、显式 `@Autowired`/`@Inject` 或多个 `required=false` 候选时也不能一概认定错误。测试专用构造器与生产构造器共存而无默认回退时，明确生产注入入口。不要为消除扫描结果随意增加无参构造器或改为字段注入。
+
+B34 只识别直接使用标准 Spring stereotype 的 Java 类和显式构造器；Lombok 生成、自定义组合注解、XML/工厂创建与特殊 Bean 后处理器的有效构造器集合需要真实编译/容器测试，未命中不能视为已验证。官方语义参见 [Spring 5.3 Autowired constructors](https://docs.spring.io/spring-framework/docs/5.3.39/javadoc-api/org/springframework/beans/factory/annotation/Autowired.html)。
+
+装配变化使用 [测试规范的最小 Spring 上下文](14-test-coverage.md#bean-构造装配验证) 验证；Mockito 或手动 `new` 只证明方法行为，不能证明组件能被容器创建。
 
 ## 变更记录
 

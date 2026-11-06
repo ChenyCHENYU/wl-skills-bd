@@ -13,16 +13,13 @@ metadata:
 
 # db-migration
 
-## Pre-flight 模型声明（必填）
+## Pre-flight 检查清单
 
-```
-模型声明：🚀 已触发技能 db-migration/SKILL.md
-模型声明：✅ 已读取 standards/index.md             → 任务类型 D
-模型声明：✅ 已读取 standards/12-database-ddl.md   → 建表规则
-模型声明：✅ 已读取 standards/29-database-source-governance.md → 文档基线与扩展门禁
-模型声明：✅ 已读取 standards/11-security-permission.md → 租户字段强制
-⚠️ 高风险操作：将生成预览文件，等待人工确认
-```
+- [ ] 读取 standards/index.md             → 任务类型 D
+- [ ] 读取 standards/12-database-ddl.md   → 建表规则
+- [ ] 读取 standards/29-database-source-governance.md → 文档基线与扩展门禁
+- [ ] 读取 standards/11-security-permission.md → 租户字段强制
+- [ ] ⚠️ 高风险操作：将生成预览文件，等待人工确认
 
 ## 前置检查
 
@@ -123,3 +120,7 @@ AI 不会直接执行任何 DDL。
 
 - 2026-08-31 v0.23：加入契约分类、字段容量/所有权/源码引用影响分析和迁移链门禁。
 - 2026-07-18 v0.14：ALTER expand/contract 强制分阶段；增加审批、只读校验 SQL、索引与 Flyway 不可变门禁。
+
+## 逐环境交付
+
+读取 [变更交付检查](../../../guides/change-readiness.md)。先确认项目的实际 manual/Flyway 模式；版本化SQL是共同事实源，不强迫手动管理环境开启Flyway。提交/发布说明列出需手动执行的DDL及逐环境执行验证事项，同runId核对validate/review/status；预览和替身测试不表示目标环境已执行。

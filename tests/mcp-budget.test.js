@@ -32,11 +32,30 @@ while (cursor) {
   const page = readCursor("wls_be_standards", cursor, 4096);
   assert.strictEqual(page.structuredContent.ok, true);
   chunks += page.text;
+  if (!page.structuredContent.response.nextCursor) assert.deepStrictEqual(readCursor("wls_be_standards", cursor, 4096), page);
   cursor = page.structuredContent.response.nextCursor;
 }
 assert.ok(chunks.includes("structuredContent"), "游标必须可续取原始结构化结果");
 const expired = readCursor("wls_be_standards", `${"f".repeat(32)}:0`, 4096);
 assert.strictEqual(expired.isError, true);
+
+const validateOutput = HANDLERS.wls_be_validate.outputSchema;
+const oversized = applyResultBudget("wls_be_validate", { maxBytes: 4096 }, {
+  ...original,
+  structuredContent: { ...original.structuredContent, runId: "budget-check", executionStatus: "completed", validationStatus: "partial" },
+});
+assert.strictEqual(oversized.structuredContent.runId, "budget-check");
+assert.strictEqual(oversized.structuredContent.validationStatus, "partial");
+assert.strictEqual(validateSchema(validateOutput, oversized.structuredContent).valid, true);
+const continued = readCursor("wls_be_validate", oversized.structuredContent.response.nextCursor, 4096);
+assert.strictEqual(validateSchema(validateOutput, continued.structuredContent).valid, true);
+assert.strictEqual(continued.structuredContent.runId, "budget-check");
+assert.strictEqual(readCursor("wls_be_validate", oversized.structuredContent.response.nextCursor, 4096, "", "other-run").structuredContent.state, "cursor-run-mismatch");
+
+const nearLimit = applyResultBudget("wls_be_validate", { mode: "full", maxBytes: 4096 }, {
+  text: "x".repeat(3777), structuredContent: { ok: true, runId: "budget-test", executionStatus: "completed", validationStatus: "partial" },
+});
+assert.ok(Buffer.byteLength(JSON.stringify(nearLimit), "utf8") <= 4096, "字节上限须包含预算元数据");
 
 const nested = applyResultBudget("nested-budget", { mode: "summary", maxBytes: 4096 }, {
   text: "ok",
@@ -48,11 +67,21 @@ assert.strictEqual(nested.structuredContent.response.returnedBytes, nestedBytes)
 const escaped = applyResultBudget("escaped-budget", { maxBytes: 4096 }, { text: "\\\n\"".repeat(10000), structuredContent: {} });
 const escapedPage = readCursor("escaped-budget", escaped.structuredContent.response.nextCursor, 4096);
 assert.ok(Buffer.byteLength(JSON.stringify(escapedPage)) <= 4096, "游标页也必须计算 JSON 转义后的真实字节");
+const visiblePage = readCursor("escaped-budget", escaped.structuredContent.response.nextCursor, 4096, "[WL 结果续页] 只读取已存结果，未重新执行或新增检查。");
+assert.ok(Buffer.byteLength(JSON.stringify(visiblePage)) <= 4096, "续页提示也计入预算");
+assert.match(visiblePage.receiptText, /未重新执行/);
 const utf8 = applyResultBudget("utf8-budget", { maxBytes: 4096 }, { text: "中".repeat(10000), structuredContent: {} });
 const cursorId = utf8.structuredContent.response.nextCursor.split(":")[0];
 assert.strictEqual(readCursor("utf8-budget", `${cursorId}:11`, 4096).isError, true,
   "用户伪造的 UTF-8 字符中间偏移必须拒绝");
 
+clearResultStore();
+const capacity = Array.from({ length: 32 }, () => applyResultBudget("cursor-capacity", { maxBytes: 4096 }, original).structuredContent.response.nextCursor);
+assert.strictEqual(resultStoreStats().entries, 32);
+assert.strictEqual(readCursor("cursor-capacity", capacity[0], 4096).structuredContent.ok, true, "读满载缓存不应淘汰游标");
+assert.strictEqual(resultStoreStats().entries, 32);
+applyResultBudget("cursor-capacity", { maxBytes: 4096 }, original);
+assert.strictEqual(readCursor("cursor-capacity", capacity[0], 4096).isError, true, "新写入才为结果腾出空间");
 clearResultStore();
 const payload = "z".repeat(6 * 1024 * 1024);
 for (let index = 0; index < 6; index += 1) {

@@ -57,6 +57,12 @@ test("review/integration/fix CLI 复用同一平台适配与安全写链", () =>
     assert.equal(JSON.parse(result.stdout).state, "applied-verified");
     assert.equal(fs.existsSync(path.join(root, "generated/OrderConsumer.java")), true);
 
+    // A passing change review needs an actual baseline, not just fixture files.
+    write(root, ".gitignore", ".wl-skills/state/\n");
+    for (const args of [["init", "-q"], ["add", "."], ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "approved baseline"]]) {
+      const git = spawnSync("git", args, { cwd: root, encoding: "utf8" }); assert.equal(git.status, 0, git.stderr);
+    }
+
     result = run(["review", "run", "--module", "order", "--target", root, "--json"]);
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.equal(JSON.parse(result.stdout).ruleCoverage.status, "complete");

@@ -35,7 +35,7 @@ test.before(() => {
 });
 
 for (const item of cases) {
-  const expectedBare = item.skill ? "gap" : item.status;
+  const expectedBare = item.installedStatus || (item.skill ? "matched" : item.status);
   const expectedInstalled = item.installedStatus || (item.skill ? "matched" : item.status);
 
   test(`已声明接入但未初始化：「${item.task}」→ ${expectedBare}${item.skill ? ` + ${item.skill}` : ""}`, () => {

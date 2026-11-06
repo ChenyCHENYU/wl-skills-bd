@@ -6,6 +6,65 @@
   "required": ["sourceRef", "steps", "scenarios"],
   "properties": {
     "sourceRef": { "$ref": "#/$defs/text" },
+    "delivery": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["mode", "decisionRef", "completion"],
+          "properties": {
+            "mode": { "const": "direct" }, "decisionRef": { "$ref": "#/$defs/text" },
+            "completion": { "enum": ["remote-confirmed", "pending-visible"] }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["mode", "decisionRef", "completion", "outbox"],
+          "properties": {
+            "mode": { "const": "outbox" }, "decisionRef": { "$ref": "#/$defs/text" },
+            "completion": { "enum": ["remote-confirmed", "pending-visible"] },
+            "outbox": {
+              "type": "object", "additionalProperties": false,
+              "required": ["driverRef", "recoveryRef", "maxLagSeconds"],
+              "properties": {
+                "driverRef": { "$ref": "#/$defs/text" }, "recoveryRef": { "$ref": "#/$defs/text" },
+                "maxLagSeconds": { "type": "integer", "minimum": 1 }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "activation": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["mode"],
+          "properties": { "mode": { "const": "always-on" } }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["mode", "defaultEnabled", "disabledOutcome", "decisionRef"],
+          "properties": {
+            "mode": { "const": "controlled" }, "defaultEnabled": { "type": "boolean" },
+            "disabledOutcome": { "enum": ["visible-pause", "fallback", "silent-success"] },
+            "decisionRef": { "$ref": "#/$defs/text" }
+          }
+        }
+      ]
+    },
+    "guards": {
+      "type": "array", "maxItems": 100,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "owner", "enforcedBy", "purpose", "onMissing", "sourceRef"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" }, "owner": { "enum": ["caller", "provider"] },
+          "enforcedBy": { "enum": ["caller", "provider"] },
+          "purpose": { "enum": ["validation", "enrichment", "business"] },
+          "onMissing": { "enum": ["reject", "pending", "continue"] },
+          "sourceRef": { "$ref": "#/$defs/text" }, "delegationRef": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
     "steps": {
       "type": "array", "minItems": 1, "maxItems": 50,
       "items": {
@@ -69,7 +128,7 @@
         "type": "object", "additionalProperties": false, "required": ["id", "kind", "description"],
         "properties": {
           "id": { "$ref": "#/$defs/id" }, "description": { "$ref": "#/$defs/text" },
-          "kind": { "enum": ["happy-path", "precondition-failure", "unknown-result", "duplicate", "partial", "boundary", "isolation"] }
+          "kind": { "enum": ["happy-path", "precondition-failure", "unknown-result", "duplicate", "partial", "boundary", "isolation", "restart-after-commit", "restart-after-claim", "backlog-without-new-business", "completion-writeback-failure", "remote-state", "provider-rejection", "disabled-visible", "no-call-approved"] }
         }
       }
     }

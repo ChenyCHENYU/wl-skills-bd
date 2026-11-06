@@ -12,12 +12,14 @@ function write(project, rel, content) { const file = path.join(project, rel); fs
 
 test("repair advice 严格区分自动、安全建议和人工语义", () => {
   const project = root();
+  fs.mkdirSync(path.join(project, ".wl-skills-bd"));
   write(project, "src/main/resources/mapper/DemoMapper.xml", `<mapper namespace="x.DemoMapper"><sql id="BaseColumns">id,name</sql><select id="list">SELECT * FROM demo</select></mapper>`);
   const result = adviseRepairs(project, { rules: ["B3"] });
   assert.equal(result.ok, true);
   assert.equal(result.summary.autoSafe, 1);
   assert.equal(result.source[0].remediation, "auto-safe");
   assert.deepEqual(result.safety.autoApply, ["B3", "B5", "project-approved exact safeReplacement"]);
+  assert.equal(fs.existsSync(path.join(project, ".wl-skills/state/bd/cache/source-index-v1.json")), false);
 });
 
 test("没有项目适配配置时 repair 不虚构 MQ 修复", () => {

@@ -184,11 +184,14 @@ function contract(fields = [
       { name: "ghost_col", ordinal: 4, dbType: "varchar(10)" },
     ],
   }]);
-  const result = dbDrift.detectDrift(root, path.join(root, "snapshot.json"));
+  const result = dbDrift.detectDrift(root, path.join(root, "snapshot.json"), { tablePrefix: "PL_" });
   assert.strictEqual(result.ok, false);
   assert.ok(result.issues.some((issue) => issue.kind === "column-order"));
   assert.ok(result.issues.some((issue) => issue.kind === "column-type"));
   assert.ok(result.issues.some((issue) => issue.kind === "unclaimed-column" && issue.column === "ghost_col"));
+  const unmatched = dbDrift.detectDrift(root, path.join(root, "snapshot.json"), { tablePrefix: "UNKNOWN_" });
+  assert.equal(unmatched.reason, "no-tables-in-scope");
+  assert.equal(unmatched.ok, false);
   const executedAt = new Date(Date.now() - 60 * 1000).toISOString();
   const ledgerEntry = {
     table: "pl_charge", column: "ghost_col", ddlPlanHash: "a".repeat(64), migrationHash: "b".repeat(64), approvalRef: "CHG-1", sourceRef: "INC-1", executedBy: "dba",

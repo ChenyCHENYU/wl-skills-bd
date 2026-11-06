@@ -43,7 +43,19 @@ try {
     const result = run("validate", "src/GoodService.java", ...flags, "--json");
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(json(result).receipt.checkedFiles.map((item) => item.path), ["src/GoodService.java"]);
+    assert.doesNotMatch(result.stderr, /本次工具=/);
   }
+  const validationArgs = ["validate", "src/GoodService.java", "--target", b, "--rules", "B12"];
+  const textResult = run(...validationArgs, "--run-id", "text-receipt");
+  assert.equal(textResult.status, 0, textResult.stderr);
+  assert.match(textResult.stderr, /^\[WL CLI\] 本次工具=wl-skills-bd validate$/m);
+  assert.match(textResult.stderr, /实际工具：backend-rule-validator；执行=completed/);
+  assert.match(textResult.stderr, /runId=text-receipt/);
+  assert.doesNotMatch(textResult.stdout, /本次工具=|runId=/);
+  const fileResult = run(...validationArgs, "--run-id", "file-receipt", "--output", "validation.txt");
+  assert.equal(fileResult.status, 0, fileResult.stderr);
+  assert.match(fileResult.stderr, /runId=file-receipt/);
+  assert.equal(fs.readFileSync(path.join(b, "validation.txt"), "utf8"), textResult.stdout);
   const beforeInvalid = snapshot(b);
   for (const args of [["src/GoodService.java", "src/Other.java"], ["--target-file", "src/GoodService.java"], ["--unknown-target=src"]]) {
     const result = run("validate", ...args, "--target", b, "--json");
@@ -51,6 +63,7 @@ try {
     assert.match(result.stderr, /位置参数|未知选项/);
     assert.deepEqual(snapshot(b), beforeInvalid, "拒绝参数前不能产生检查记录");
   }
+  fs.mkdirSync(path.join(b, ".wl-skills-bd/contracts"), { recursive: true });
   fs.writeFileSync(path.join(b, ".wl-skills-bd/contracts/wl-delivery-profile.v1.json"), "{invalid");
   const broken = run("validate", "src/GoodService.java", `--target=${b}`, "--rules=B29", "--run-id=profile-failure", "--json");
   assert.equal(broken.status, 1);

@@ -1,7 +1,7 @@
 {
   "name": "@agile-team/wl-skills-bd",
-  "version": "0.42.0",
-  "description": "面向 Java 8、Spring Boot 2、jh4j-cloud 3 的后端规范、契约生成、质量门与 MCP（v0.42.0：集成失败契约、真实执行证据与交付核验）",
+  "version": "0.43.0",
+  "description": "面向 Java 8、Spring Boot 2、jh4j-cloud 3 的后端规范、契约生成、质量门与 MCP（v0.43.0：关键集成门禁、简单调用与真实效果验收）",
   "main": "lib/index.js",
   "bin": {
     "wl-skills-bd": "bin/wl-skills-bd.js"
@@ -65,9 +65,10 @@
     "test:coverage": "node scripts/run-tests.js --coverage",
     "verify": "npm run support:check && npm run version:verify && npm run capabilities:check && npm run verify:doc-sync && npm run verify:contract-invariants && npm run lint:skills && npm run lint:js && npm run verify:quality-config && npm run eval:quality && npm run test:coverage",
     "release:check": "npm run verify && npm run verify:quality-maven && npm run verify:quality-codecc && npm pack --dry-run --ignore-scripts",
-    "prepublishOnly": "npm run support:check && npm run release:check",
+    "prepublishOnly": "npm run support:check && npm run support:pack-check && npm run release:check",
     "support:check": "node lib/shared-support-check.cjs",
-    "compatibility:check": "node scripts/compatibility-check.cjs"
+    "compatibility:check": "node scripts/compatibility-check.cjs",
+    "support:pack-check": "node scripts/pack-integrity-check.cjs"
   },
   "dependencies": {
     "ajv": "8.20.0"

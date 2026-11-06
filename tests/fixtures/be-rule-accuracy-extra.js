@@ -42,4 +42,9 @@ module.exports = [
   }, [{ rule: "B30", file: "src/main/java/demo/SecondController.java", line: 5, severity: "error" }]),
   single("B31", { "docs/db-spec/demo.json": JSON.stringify({ tables: [{ name: "demo", fields: [{ name: "is_enabled", dbType: "tinyint(1)", nullable: false, comment: "启用标志" }] }] }) },
     [{ rule: "B31", file: "docs/db-spec", line: 1, severity: "warn" }]),
+  single("B33", { "src/main/resources/mapper/EventMapper.xml": "<mapper><select id=\"scan\">SELECT id FROM event WHERE source_time >= #{cursorTime} ORDER BY source_time,id LIMIT 100</select></mapper>" },
+    [{ rule: "B33", file: "src/main/resources/mapper/EventMapper.xml", line: 1, severity: "warn" }]),
+  { id: "B33-composite-cursor", rules: ["B33"], files: { "src/main/resources/mapper/EventMapper.xml": "<mapper><select id=\"scan\">SELECT id FROM event WHERE source_time > #{cursorTime} OR (source_time = #{cursorTime} AND id > #{cursorId}) ORDER BY source_time,id LIMIT 100</select></mapper>" }, expectedRules: [] },
+  single("B34", java("Client", "import org.springframework.stereotype.Component;\n@Component\nclass Client { public Client(Dep dep) {} Client(Dep dep, int timeout) {} }"),
+    [{ rule: "B34", file: "src/main/java/demo/Client.java", line: 3, severity: "error" }]),
 ];

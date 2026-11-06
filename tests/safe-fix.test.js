@@ -71,8 +71,16 @@ public class DemoService {
   assert.match(fs.readFileSync(service, "utf8"), /@Transactional\(rollbackFor = Exception\.class\)/);
   assert.ok(fs.existsSync(path.join(root, result.reportRel)));
   for (const rel of ["src/main/resources/mapper/DemoMapper.xml", "src/main/java/demo/DemoService.java"]) {
-    assert.ok(fs.existsSync(path.join(root, ".wl-skills-bd", ".state", "fix-backups", result.backupId, rel)));
+    assert.ok(fs.existsSync(path.join(root, ".wl-skills", "state", "bd", "backups", "fix", result.backupId, rel)));
+    fs.copyFileSync(path.join(root, ".wl-skills", "state", "bd", "backups", "fix", result.backupId, rel), path.join(root, rel));
   }
+  const firstReport = fs.readFileSync(path.join(root, result.reportRel), "utf8");
+  const retry = applyFixPlan(plan, { confirm: true, planHash: plan.planHash });
+  assert.equal(retry.ok, true, JSON.stringify(retry));
+  assert.notEqual(retry.reportRel, result.reportRel);
+  assert.notEqual(retry.backupId, result.backupId);
+  assert.equal(fs.readFileSync(path.join(root, result.reportRel), "utf8"), firstReport);
+  assert.match(fs.readFileSync(path.join(root, retry.reportRel), "utf8"), new RegExp(retry.backupId));
 
   const driftRoot = fs.mkdtempSync(path.join(os.tmpdir(), "wl-bd-safe-fix-drift-"));
   try {

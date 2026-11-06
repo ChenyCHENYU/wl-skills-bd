@@ -1,7 +1,7 @@
 ---
 name: convention-audit-be
 description: |
-  后端工程只读审计：统一 Git 变更、B1~B32、Java 质量门、平台适配、项目断言、供应链、覆盖率和生产 assurance。
+  后端工程只读审计：统一 Git 变更、B1~B34、Java 质量门、平台适配、项目断言、供应链、覆盖率和生产 assurance。
   支持 review/full/quick/staged/规则子集，明确新增/基线/豁免、覆盖缺口、执行证据和修复分流。
   典型触发：「规范审计」「代码体检」「全量扫描」「检查代码」「代码质量」「复扫验证」
 metadata:
@@ -14,16 +14,13 @@ metadata:
 
 本 Skill 只发现和解释问题，不修改源码。确定性结果来自实际执行器；AI 仅补充业务语义、DDL 风险和架构判断。
 
-## Pre-flight 模型声明
+## Pre-flight 检查清单
 
-```text
-模型声明：🚀 已触发 convention-audit-be
-模型声明：✅ 已读取 standards/index.md 与本次相关规范
-✅ 已确定扫描范围和 compatible profile
-模型声明：✅ 已读取 .be-rules-ignore / rules.local.json
-✅ 已检查 JDK/Maven 与质量门接入状态
-模型声明：✅ 已读取 standards/30 和项目 quality-gate/adapter/assertion/supply-chain 策略（存在时）
-```
+- [ ] 读取 standards/index.md 与本次相关规范
+- [ ] 确定扫描范围和 compatible profile
+- [ ] 读取 .be-rules-ignore / rules.local.json
+- [ ] 检查 JDK/Maven 与质量门接入状态
+- [ ] 读取 standards/30 和项目 quality-gate/adapter/assertion/supply-chain 策略（存在时）
 
 ## 执行
 
@@ -31,7 +28,7 @@ metadata:
 # 变更级总控：新增/基线/豁免 + 平台适配 + 供应链 + 覆盖率
 wl-skills-bd review run --base origin/main --module <module> --json
 
-# 全量 B1~B32
+# 全量 B1~B34
 wl-skills-bd validate <范围> --strict
 
 # 跳过 B9~B12 设计级慢规则，适合快速反馈
@@ -55,8 +52,8 @@ MCP 默认使用统一 `response.mode=summary`。只有定位时提高 `maxItems
 
 | 层 | 执行器 | 重点 |
 |---|---|---|
-| 变更总控 | review | B1~B32、平台适配、项目断言、供应链、JaCoCo 全量/变更行、基线和豁免 |
-| 快速规则 | B1~B32 | 权限/OpenAPI/SQL/事务/租户/异常/规模/复杂度/Javadoc/Redis/敏感写/稳定性/方法安全/敏感日志/Mapper 绑定/数据库事实源一致性/跨服务 DTO 反序列化 |
+| 变更总控 | review | B1~B34、平台适配、项目断言、供应链、JaCoCo 全量/变更行、基线和豁免 |
+| 快速规则 | B1~B34 | 权限/OpenAPI/SQL/事务/租户/异常/规模/复杂度/Javadoc/Redis/敏感写/稳定性/方法安全/敏感日志/Mapper 绑定/数据库事实源一致性/跨服务 DTO 反序列化 |
 | 架构 | ArchUnit J1 | Controller→Mapper、层依赖、循环依赖 |
 | 规范 | Checkstyle J2 | 命名、import、Javadoc、文件结构 |
 | 代码问题 | PMD7 J3 | Java 规则主门禁 |
@@ -77,6 +74,8 @@ DDL 执行授权、数据回填、权限分配、API 破坏性变更和业务状
 - 修复后必须复跑原范围和 Maven 门禁。
 - MQ/HTTP 等平台封装缺口转 `integration-adapter-be`；不得把环境配置当作已接线证据。
 - 外部调用顺序、未知结果、存储能力和交付证据按 [集成失败场景](../../../guides/integration-failure-contracts.md) 核对；报告静态标记、执行证据和真实部署的边界。`source-documents.json` 显式分流混合契约文档，未知或损坏输入不能用忽略项掩盖；`delivery-policy.json` 仅在项目启用时参加 review。
+- 联调审查核对默认关闭后的实际结果、调用前重复裁决、真实调用与固定成功值、未结束外层事务、outbox 退出恢复和写方幂等；不能只统计格式告警。项目选定的 `requiredIntegrationBindings` 缺绑定、行为或本轮执行证据不能基线化为完成；`callSites` 定位及未解析范围与真实场景结果分开报告。
+- 新改职责说明与实际参数来源、事务时点、重试和成功条件一致；已有公共算法/适配优先复用。项目 CI、质量 profile、分支保护和部署版本没有运行证据时保留未验证，不把包自身回归通过当作项目接入通过。
 
 ## 完成摘要
 
@@ -100,3 +99,7 @@ DDL 执行授权、数据回填、权限分配、API 破坏性变更和业务状
 ## 注释交付
 
 读取 `../../../standards/19-design.md` §9 的单一权威规范。对本次新建/实质修改的类和业务方法说明实际模块、职责、租户/事务/版本与副作用边界；保留有效历史。事实不足列 gap，不能从方法名编造幂等或异常。结合契约复核业务语义，分别报告 B12 正文与实际 Checkstyle 格式结果；同 runId 回查真实执行证据。无需兄弟包或 harness。
+
+## 变更交付证据
+
+涉及 Bean、公共接口/JAR、表结构或配置时读取 [变更交付检查](../../../guides/change-readiness.md)。同 runId 执行 validate/review/status；未验证项不以 mock、本机缓存、DEV 成功或文件已生成替代。配置先确认负责人和实际授权，不擅改运维文件。

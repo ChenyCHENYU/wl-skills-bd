@@ -1,5 +1,8 @@
 "use strict";
 
+const observation = require("../lib/task-observability.cjs");
+const pkg = require("../package.json");
+
 function toolResult(text, structuredContent, isError = false) {
   return { text, structuredContent, ...(isError ? { isError: true } : {}) };
 }
@@ -16,4 +19,23 @@ function completedResult(text, extra = {}) {
   return toolResult(text, { ok: true, state: "completed", mode: "apply", ...extra });
 }
 
-module.exports = { blockedResult, completedResult, previewResult, toolResult };
+// Only a real receipt permits reading an associated run. A caller-supplied
+// runId on a read/generation response is not evidence of an execution record.
+function withExecutionReceipt(result, tool) {
+  const normalized = typeof result === "string" ? { text: result } : result;
+  const payload = normalized.structuredContent || {};
+  let record = payload.notice ? payload : payload.receipt || {};
+  let unavailable = "";
+  if (payload.receipt?.kind === "tool-finished" && payload.receipt.runId) {
+    try { record = require("../lib/task-runtime").status(require("./project-root").projectRoot(), { runId: payload.receipt.runId }); }
+    catch (error) { unavailable = `\n执行回执状态不可用：${error.message}`; }
+  }
+  // A completed scan can return partial coverage with ok=false. Its invocation
+  // returned normally; the separate validation receipt still shows the gap.
+  const completedPartial = payload.status === "partial" && payload.receipt?.kind === "tool-finished" && payload.receipt.executionStatus === "completed";
+  const mcpOutcome = normalized.isError || (payload.ok === false && !completedPartial) ? "failed" : payload.mode === "preview" && payload.ok === true ? "preview" : "returned";
+  const summary = observation.formatExecutionReceipt(record, { tool, packageName: pkg.name, packageVersion: pkg.version, mcpOutcome });
+  return { ...normalized, text: `${summary}${unavailable}\n\n${normalized.text || ""}` };
+}
+
+module.exports = { blockedResult, completedResult, previewResult, toolResult, withExecutionReceipt };

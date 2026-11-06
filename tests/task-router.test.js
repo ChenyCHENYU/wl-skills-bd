@@ -38,9 +38,10 @@ assert.match(plan, /codegen plan/);
 assert.match(plan, /planHash/);
 assert.doesNotMatch(plan, /patch-codegen/);
 assert.strictEqual(taskRouter.getTask("add-api").mode, "incremental-contract");
-assert.deepStrictEqual(taskRouter.buildRuleSubset("add-api"), ["B1", "B2", "B5", "B8", "B12", "B20", "B24", "B25", "B26", "B30", "B31", "B32"]);
+assert.deepStrictEqual(taskRouter.buildRuleSubset("add-api"), ["B1", "B2", "B5", "B8", "B12", "B20", "B24", "B25", "B26", "B30", "B31", "B32", "B34"]);
 assert.deepStrictEqual(taskRouter.buildRuleSubset("add-field"), ["B3", "B4", "B7", "B18", "B25", "B26", "B31"]);
-assert.strictEqual(taskRouter.buildRuleSubset("audit").length, 32);
+assert.strictEqual(taskRouter.buildRuleSubset("audit").length, 34);
+assert.ok(taskRouter.buildRuleSubset("integration-adapter").includes("B33"), "集成审查包含水位续页提示");
 assert.ok(taskRouter.getTask("new-service").standards.includes("29"));
 // 生成前读到的真实 canonical 质量资产必须可定位，不能只在 README 提到。
 for (const id of ["new-service", "add-api", "add-field", "add-business-cmd"]) {
@@ -101,7 +102,7 @@ const route = spawnSync(process.execPath, [cli, "task", "--type", "add-api"], {
   encoding: "utf8",
   windowsHide: true,
 });
-assert.strictEqual(route.status, 1, "缺少目标 canonical 安装时输出计划同时报告 gap");
+assert.strictEqual(route.status, 0, "已声明接入时使用精确执行器的包内 canonical 资源，无需复制");
 assert.match(route.stdout, /codegen plan/);
 
 const blockedWrite = spawnSync(process.execPath, [cli, "task", "--type", "add-api", "--apply"], {

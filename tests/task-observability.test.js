@@ -12,14 +12,16 @@ const { handleTask, handleDoctor, handleReview } = require("../mcp/tools/lifecyc
 const { handleValidate } = require("../mcp/tools/beRulesTools");
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "wl-bd-observe-"));
 const cli = path.resolve(__dirname, "../bin/wl-skills-bd.js");
-const run = (...args) => spawnSync(process.execPath, [cli, ...args, "--target", root, "--json"], { encoding: "utf8" });
+const run = (...args) => spawnSync(process.execPath, [cli, ...args, ...(["init", "update"].includes(args[0]) ? ["--integration", "expanded", "--hosts", "all", "--mcp"] : []), "--target", root, "--json"], { encoding: "utf8" });
 const json = (result) => { assert.ok(result.stdout, result.stderr); return JSON.parse(result.stdout); };
 const oldRoot = process.env.WL_PROJECT_ROOT;
 try {
   const installPlan = json(run("init"));
   assert.strictEqual(run("init", "--confirm", "--plan-hash", installPlan.planHash).status, 0);
-  const mcpConfig = JSON.parse(fs.readFileSync(path.join(root, ".vscode/mcp.json"), "utf8"));
-  assert.ok(mcpConfig.servers["wl-skills-bd"].args.includes(`${require("../package.json").name}@${require("../package.json").version}`));
+  const mcpConfig = JSON.parse(fs.readFileSync(path.join(root, ".mcp.json"), "utf8"));
+  const localServer = path.join(fs.realpathSync(root), "node_modules", require("../package.json").name, "mcp/server.js");
+  assert.deepStrictEqual(mcpConfig.mcpServers["wl-skills-bd"].args, [localServer]);
+  assert.strictEqual(mcpConfig.mcpServers["wl-skills-bd"].env.WL_PROJECT_ROOT, fs.realpathSync(root));
   fs.writeFileSync(path.join(root, ".github/standards/20-aaa-other-package.md"), "foreign standard\n");
   assert.ok(router.buildPreflightEvidence("data-safety", root).standards.some((item) => item.id === "20" && !item.file.includes("aaa-other-package")));
   const mapped = new Set(router.TASK_IDS.flatMap((id) => router.getTask(id).skills));
@@ -61,10 +63,10 @@ try {
   assert.strictEqual(json(run("status", "--run-id", "actual-cli")).validationStatus, "unverified");
   assert.strictEqual(json(run("doctor", "--host", "codex")).hostDiscovery, "unverified");
   assert.strictEqual(json(run("doctor-host")).gateway.status, "present");
-  const beforePure = fs.readdirSync(path.join(root, ".wl-skills-bd/runs")).sort();
+  const beforePure = fs.readdirSync(path.join(root, ".wl-skills/state/bd/runs")).sort();
   assert.strictEqual(json(run("route", "--input", "创建Vue页面")).decision.status, "not-applicable");
   assert.strictEqual(json(run("explain", "--input", "后端未知规则")).runId, undefined);
-  assert.deepStrictEqual(fs.readdirSync(path.join(root, ".wl-skills-bd/runs")).sort(), beforePure);
+  assert.deepStrictEqual(fs.readdirSync(path.join(root, ".wl-skills/state/bd/runs")).sort(), beforePure);
   assert.strictEqual(json(run("explain", "--input", "后端未知规则")).decision.status, "gap");
   assert.strictEqual(json(run("task", "--list")).list.length, 13);
   assert.strictEqual(run("task", "--type", "add-api", "--apply").status, 1);
@@ -109,12 +111,12 @@ try {
   assert.ok(review.structuredContent.receipt);
   assert.ok(json(run("review", "run", "--run-id", "review-cli", "--rules", "B13")).receipt);
 
-  // 缺失必需 canonical 文件是安装缺口，不能仍标 ready。
+  // 缺失项目复制的 canonical 文件时按精确执行器版本读取包内资源。
   fs.unlinkSync(path.join(root, ".github/skills/test/unit-test-gen/SKILL.md"));
   const missing = json(run("task", "--input", "生成单元测试"));
-  assert.strictEqual(missing.decision.status, "gap");
-  assert.strictEqual(missing.ready, false);
-  assert.strictEqual(json(run("doctor", "--host", "codex")).entryReadiness, "incomplete");
+  assert.strictEqual(missing.decision.status, "matched");
+  assert.strictEqual(missing.ready, true);
+  assert.strictEqual(json(run("doctor", "--host", "codex")).entryReadiness, "ready");
 
   // 状态文件与输入路径都拒绝越界，陌生 gateway 即使force也不得覆盖。
   assert.throws(() => runtime.task(root, "单测", { runId: "../escape" }), /runId/);

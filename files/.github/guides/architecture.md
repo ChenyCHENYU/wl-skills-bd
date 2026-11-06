@@ -13,7 +13,7 @@ L3  执行节点       discover/context/validate/plan/approval/apply/verify + pi
       │
 L4  确定性生成     16 模板、17+N 工程/协作产物
       │
-L5  静态保证       B1~B32 前置短路 + ArchUnit/Checkstyle/PMD/SpotBugs/Spotless/JaCoCo
+L5  静态保证       B1~B34 前置短路 + ArchUnit/Checkstyle/PMD/SpotBugs/Spotless/JaCoCo
       │
 L6  受控变更       planHash、确认、备份、复扫 + 准确率/性能/token 回退门禁
       │
@@ -34,7 +34,7 @@ L7  人工卡口       DDL 执行、数据回填、权限发布、破坏性 API 
 | `lib/contract.js` | 契约语义校验与模板上下文 |
 | `lib/codegen.js` | 17+N 产物计划、上下文前置门、状态、冲突和应用 |
 | `lib/collaboration.js` | 前端 manifest/api.md、OpenAPI/权限差异 |
-| `lib/be-rule-plan.js` / `scan-context.js` / `be-rules.js` | B1~B32 前置短路、最小读取、执行/缓存证据与报告；事实源失败标记 partial |
+| `lib/be-rule-plan.js` / `scan-context.js` / `be-rules.js` | B1~B34 前置短路、最小读取、执行/缓存证据与报告；事实源失败标记 partial |
 | `lib/source-index.js` / `lib/db-drift.js` | 两级缓存 Source Index、安全失效与快照双向漂移对账 |
 | `lib/task-router.js` / `lib/pipeline.js` | 任务路由、标准 DAG、节点状态、确认门与 pipelineHash |
 | `lib/safe-fix.js` | B3/B5 白名单计划、备份回滚和复扫 |
@@ -54,7 +54,7 @@ L7  人工卡口       DDL 执行、数据回填、权限发布、破坏性 API 
 - 租户值来自 AuthUtil，SQL 显式 COMPANY_ID，软删 1=有效/0=删除；
 - UpdateDTO 强制 id/revision，详情 VO 返回 revision；
 - DDL 只生成正向 Flyway 与人工恢复说明，不执行数据库写入；
-- 所有本地状态与备份位于 `.wl-skills-bd/.state/`，扫描器主动排除它以避免污染结果。
+- 本地运行回执、缓存和备份统一位于 `.wl-skills/state/bd/`；旧 `.wl-skills-bd/.state/` 仅保留兼容读取。扫描器排除运行产物，升级不删除有用的旧状态。
 
 ## 详细流程
 

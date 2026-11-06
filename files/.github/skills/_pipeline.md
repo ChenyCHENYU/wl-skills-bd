@@ -20,7 +20,7 @@
 ③ contract diff ──► wl-api-contract + OpenAPI 3 + 权限清单 + completion 差异
   │
   ▼
-④ validate ──► B1~B31 text/json/markdown/SARIF
+④ validate ──► B1~B34 text/json/markdown/SARIF
   │
   ▼
 ⑤ Maven quality ──► ArchUnit + Checkstyle + PMD7 + SpotBugs + Spotless + JaCoCo
@@ -109,7 +109,7 @@ wl-skills-bd validate . --strict
 wl-skills-bd validate . --format sarif --output reports/backend.sarif
 ```
 
-B1~B31 独立执行；指定 `--rules` 时在文件发现前构建执行计划，只读取相关文件类型，不先全跑再过滤。数据库 B31 不接受代码行抑制绕过事实源门禁。其他忽略项必须使用带理由的 `.be-rules-ignore` 或单行抑制。error 未清零不得进入下一阶段。
+B1~B34 独立执行；指定 `--rules` 时在文件发现前构建执行计划，只读取相关文件类型，不先全跑再过滤。数据库 B31 不接受代码行抑制绕过事实源门禁。其他忽略项必须使用带理由的 `.be-rules-ignore` 或单行抑制。error 未清零不得进入下一阶段。
 
 ## ⑤ Java/Maven 质量门
 
@@ -138,7 +138,7 @@ DDL 还必须单独完成数据库人工 diff、只读验证 SQL、DBA/发布审
 | entity/service/mapper-xml-gen | 解释分层与业务扩展 | `codegen plan/apply` 标准骨架 |
 | db-migration | DDL 评审和恢复策略 | Flyway 正向脚本 + rollback manual |
 | unit-test-gen | 补充业务测试 | Maven test + 生成测试骨架 |
-| convention-audit-be | 汇总规则与质量门 | B1~B31 + Maven quality + production assurance |
+| convention-audit-be | 汇总规则与质量门 | B1~B34 + Maven quality + production assurance |
 | integration-adapter-be | 衔接平台封装与集成契约 | adapter bindings + review + 项目模板 new-file-only plan/apply |
 | code-fix-be | 受控修复和复扫 | planHash/confirm + closure report |
 

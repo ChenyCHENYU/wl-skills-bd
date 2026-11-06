@@ -1,6 +1,6 @@
 # MCP 工具与写入安全
 
-`wl-skills-bd` MCP Server 通过 stdio 暴露 18 个本地工程工具，不连接数据库、网关、Broker 或生产系统。
+`wl-skills-bd` MCP Server 通过 stdio 暴露 18 个本地工程工具，不执行数据库、网关、Broker 或生产系统写入。`config doctor` 仅在显式 `probe` 时执行端口连通性探测。
 
 接入约定：首次使用先调用 `wls_be_capabilities` 获取能力清单（Skill 触发词/路径、规则范围、CLI 命令、推荐读取顺序）；任务路由优先 `wls_be_task`，其 Pre-flight 证据列出本次必读 standards/skill 文件与 sha256。
 
@@ -9,21 +9,21 @@
 | 工具 | 类型 | 作用 |
 |---|---|---|
 | `wls_be_capabilities` | 只读 | AI 首次接入的单一能力清单：skills 触发词/状态/安装路径、规则范围、MCP 工具、CLI 命令与读取顺序；支持 section 分区读取 |
-| `wls_be_validate` | 只读 | B1~B32 扫描；默认摘要，支持 quick/staged/changed/rules/detail/maxItems/maxBytes，并返回 coverage/status；读取失败时 partial |
+| `wls_be_validate` | 记录回执 | B1~B34 扫描与本次变更证据检查；默认摘要，支持 quick/staged/changed/rules/detail/maxItems/maxBytes，并返回 coverage/status；读取失败时 partial |
 | `wls_be_review` | 只读/受控写 | 变更审查、质量基线、平台适配、项目断言、供应链和分级修复；所有 apply 保留计划确认链 |
 | `wls_be_doctor` | 只读 | JDK/Maven/Profile/质量门/租户证据诊断 |
 | `wls_be_codegen` | 受控写 | contract validate/plan/apply，17+N 个受管产物 |
 | `wls_be_contract` | 只读/受控写 | seed/inspect/show/diff/impact/integration-inspect；migrate 使用计划确认链 |
 | `wls_be_safe_fix` | 受控写 | 仅 B3/B5 白名单修复与强制复扫 |
 | `wls_be_standards` | 只读 | 查询 30 条规范 |
-| `wls_be_templates` | 只读 | 查询 16 个模板白名单 |
+| `wls_be_templates` | 只读 | 查询 registry 模板白名单；数量与名称以实际返回为准 |
 | `wls_be_db_preview` | 只读 | CREATE/ALTER DDL 与 Expand-Contract 预览 |
 | `wls_be_export_permissions` | 受控写 | 导出 kit 权限清单片段 |
-| `wls_be_config` | 只读/受控写 | doctor/init/migrate/fix；写操作必须预览、确认并保留迁移证据 |
-| `wls_be_troubleshoot` | 只读 | DB/Redis/Nacos/K8s 等常见故障诊断树 |
-| `wls_be_task` | 只读 | 任务识别、Skill/规则子集和统一安全写链计划；不直接修改代码 |
+| `wls_be_config` | 只读/受控写 | doctor 只读配置并记录校验，显式 probe 探测；init/migrate/fix 写配置需预览、确认与有效归属授权 |
+| `wls_be_troubleshoot` | 只读 | 故障关键词导引或有界本地日志巡检；不返回日志正文 |
+| `wls_be_task` | 记录回执 | task 记录任务计划；route/explain/status/list 只读；不直接修改业务代码 |
 | `wls_be_catalog` | 只读/受控写 | 当前模块目录 plan/apply/check/show、section/cursor 与 integration-audit；其他模块只复用快照 |
-| `wls_be_context` | 只读 | 当前模块与一跳上下游快照的预算化文件选择；不扫关联源码 |
+| `wls_be_context` | 记录回执 | 当前模块与一跳快照的预算化文件选择及边界校验回执；不扫关联源码 |
 | `wls_be_commit` | 只读 | 单条提交、Git range 与本地 Hook 接入检查 |
 | `wls_be_test` | 只读 | 行为契约测试场景与可执行 ServiceTest 生成 |
 
@@ -57,7 +57,7 @@
 
 ## 启动
 
-完成 `wl-skills-bd init` 的计划确认后，会释放 Cursor、VS Code 和 Kiro 配置；根 `.mcp.json` 可供兼容客户端使用。Server 从环境变量读取项目根，也可用 `wl-skills-bd mcp` 启动：
+完成本地依赖安装后，`init/update` 只为显式选择的宿主和 MCP 设置生成入口；默认 compact 不复制规范正文。`--hosts`、`--mcp/--no-mcp` 以计划为准，不因存在某编辑器目录就扩散适配文件。Server 从环境变量读取项目根，也可用 `wl-skills-bd mcp` 启动。下例仅说明通用配置结构，优先使用安装计划生成的本机路径：
 
 ```json
 {
@@ -81,13 +81,13 @@
 6. safe-fix 不支持 force，任何漂移都必须重新预览；
 7. safe-fix 写前备份、失败回滚，写后强制复扫并生成 FIX_BE 报告；
 8. permissions export 默认预览，apply 同样要求 confirmApply + 当前 planHash，并执行备份、原子写、哈希复验与失败回滚；
-9. config 的 init/migrate/fix 全部纳入当前文件哈希、重算计划、原子写与失败回滚；task/troubleshoot 永远只读，不能作为旁路写入口；
+9. config 的 init/migrate/fix 全部纳入当前文件哈希、重算计划、原子写与失败回滚；task 只记录本包计划，troubleshoot 只读；都不能作为业务写入旁路；
 10. catalog apply 同样要求当前 planHash、确认、写前重算、原子写和回滚；模块模式不得扫描其他模块源码；
 11. contract migrate 默认只返回确定性动作与 unresolved；apply 要求同一 planHash，保留备份并在未授权 unresolved 时零写入；
 12. `pre/prod/production` 的受控写默认阻断；显式授权只覆盖工程文件，不授权数据库、部署或外部系统写入。
 13. review baseline、平台适配实现和项目断言修复同样写前重算；适配实现只新增项目模板文件，断言修复只允许 before 精确命中一次并在复验失败时回滚。
 
-调用方不得在同一次模型动作中先取 hash 又未经用户评审直接 apply。`confirmApply` 是用户授权的传递，不是让 Agent 自动填 true 的便利开关。
+`confirmApply` 传递真实授权，不能由 Agent 凭空填写来绕过评审。会话已有明确授权且覆盖当前计划范围时可继续执行，不重复请求同一授权；缺少授权、计划漂移或超出范围时停在预览。数据库和部署等外部写入另按项目实际权限确认。
 
 ## 协议实现保证
 

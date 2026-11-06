@@ -31,7 +31,7 @@ wl-skills-bd fix apply src/main --rules B3,B5 \
 
 ## 4. 查看闭环证据
 
-应用后自动生成 `reports/FIX_BE_<hash>.md`，包含：
+应用后自动生成 `reports/FIX_BE_<hash>.md`。同一计划重新应用时，新报告带 `backupId` 后缀，并在回执返回实际路径。报告包含：
 
 - 修改清单；
 - error/warn 前后矩阵；
@@ -47,4 +47,4 @@ wl-skills-bd fix apply src/main --rules B3,B5 \
 
 **可以跳过复扫吗？** 不可以。复扫是 apply 内部步骤，不是可关闭选项。
 
-**备份在哪里？** `.wl-skills-bd/.state/fix-backups/<backupId>/`，按原相对路径保存。
+**备份在哪里？** `.wl-skills/state/bd/backups/fix/<backupId>/`，按原相对路径保存。

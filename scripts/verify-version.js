@@ -266,27 +266,14 @@ if (exists("mcp/registry.js")) {
   }
 }
 
-// ─── 多编辑器适配配置 ───────────────────────────────────────────────────
-// init 时复制到业务工程的三套 MCP 配置必须存在且合法
-const EDITOR_MCPS = [
-  { file: "files/.cursor/mcp.json", key: "mcpServers", name: "Cursor" },
-  { file: "files/.vscode/mcp.json", key: "servers", name: "VS Code" },
-  { file: "files/.kiro/settings/mcp.json", key: "mcpServers", name: "Kiro" },
-];
-for (const e of EDITOR_MCPS) {
-  if (!exists(e.file)) {
-    errors.push(`${e.file}: 多编辑器 ${e.name} MCP 配置缺失`);
-    continue;
+// ─── 原生宿主 MCP 单源定义 ──────────────────────────────────────────────
+// Installers render selected host layouts; no duplicate copied templates exist.
+try {
+  const definition = require("../lib/mcp-config.cjs").mcpDefinition("@agile-team/wl-skills-bd");
+  if (definition.serverKey !== "wl-skills-bd" || definition.entry !== "mcp/server.js" || !exists(definition.entry)) {
+    errors.push("MCP 单源定义与本包真实 stdio 入口不一致");
   }
-  try {
-    const cfg = JSON.parse(read(e.file));
-    if (!cfg[e.key] || !cfg[e.key]["wl-skills-bd"]) {
-      errors.push(`${e.file}: 缺少 ${e.key}.wl-skills-bd 配置`);
-    }
-  } catch (err) {
-    errors.push(`${e.file}: JSON 格式错误 - ${err.message}`);
-  }
-}
+} catch (error) { errors.push(`MCP 单源定义不可用 - ${error.message}`); }
 
 // ─── Java 模板完整性 ────────────────────────────────────────────────────
 const TEMPLATES = [
@@ -306,6 +293,7 @@ const TEMPLATES = [
   "ControllerTest.java.tmpl",
   "OperationRequestDTO.java.tmpl",
   "DdlPreview.md.tmpl",
+  "IntegrationProtocolContractTest.java.tmpl",
 ];
 const tmplDir = path.join(ROOT, "files", ".github", "templates");
 const actualTemplates = fs.readdirSync(tmplDir).filter((file) => file.endsWith(".tmpl"));

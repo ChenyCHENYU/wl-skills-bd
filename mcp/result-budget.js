@@ -42,9 +42,13 @@ function deleteStored(id) {
   resultStore.delete(id);
 }
 
-function trimStore(incomingBytes = 0) {
+function expireStoredResults() {
   const now = Date.now();
   for (const [id, entry] of resultStore) if (entry.expiresAt <= now) deleteStored(id);
+}
+
+function makeRoomForResult(incomingBytes) {
+  expireStoredResults();
   while (resultStore.size >= MAX_STORED_RESULTS || resultStoreBytes + incomingBytes > MAX_TOTAL_STORED_BYTES) {
     deleteStored(resultStore.keys().next().value);
   }
@@ -56,9 +60,10 @@ function putResult(toolName, result) {
   const complete = original.length <= MAX_STORED_BYTES;
   let storedLength = Math.min(original.length, MAX_STORED_BYTES);
   while (!complete && storedLength > 0 && (original[storedLength] & 0xc0) === 0x80) storedLength -= 1;
-  const data = original.subarray(0, storedLength);
-  trimStore(data.length);
-  resultStore.set(id, { toolName, data, complete, expiresAt: Date.now() + RESULT_TTL_MS });
+  const data = complete ? original : Buffer.from(original.subarray(0, storedLength));
+  const runId = result.structuredContent?.runId || result.structuredContent?.notice?.runId;
+  makeRoomForResult(data.length);
+  resultStore.set(id, { toolName, data, complete, runId, expiresAt: Date.now() + RESULT_TTL_MS });
   resultStoreBytes += data.length;
   return { cursor: `${id}:0`, bytes: data.length, complete };
 }
@@ -68,8 +73,8 @@ function parseCursor(cursor) {
   return match ? { id: match[1], offset: Number(match[2]) } : null;
 }
 
-function readCursor(toolName, cursor, maxBytes = DEFAULT_MAX_BYTES) {
-  trimStore();
+function readCursor(toolName, cursor, maxBytes = DEFAULT_MAX_BYTES, receiptText = "", runId) {
+  expireStoredResults();
   const parsed = parseCursor(cursor);
   const entry = parsed && resultStore.get(parsed.id);
   if (!entry || entry.toolName !== toolName || !Number.isSafeInteger(parsed.offset) || parsed.offset < 0
@@ -79,6 +84,9 @@ function readCursor(toolName, cursor, maxBytes = DEFAULT_MAX_BYTES) {
       structuredContent: { ok: false, state: "cursor-invalid", response: { cursorExpired: true } },
       isError: true,
     };
+  }
+  if (runId !== undefined && runId !== entry.runId) {
+    return { text: "❌ 结果游标与原 runId 不匹配", structuredContent: { ok: false, state: "cursor-run-mismatch", response: {} }, isError: true };
   }
   const budget = Math.max(4096, Math.min(Number(maxBytes) || DEFAULT_MAX_BYTES, 200000));
   let end = Math.min(entry.data.length, parsed.offset + Math.max(1024, budget - 1024));
@@ -90,6 +98,7 @@ function readCursor(toolName, cursor, maxBytes = DEFAULT_MAX_BYTES) {
     page = { text: chunk, structuredContent: {
       ok: true,
       state: nextCursor ? "result-page" : "result-complete",
+      ...(typeof entry.runId === "string" ? { runId: entry.runId } : {}),
       response: {
         chunkOffset: parsed.offset,
         chunkBytes: byteLength(chunk),
@@ -99,11 +108,12 @@ function readCursor(toolName, cursor, maxBytes = DEFAULT_MAX_BYTES) {
         estimatedTokens: Math.ceil(byteLength(chunk) / 4),
       },
     } };
-    if (byteLength(page) <= budget) break;
+    // Keep the original JSON chunk byte-for-byte: the readable continuation
+    // notice is a separate MCP text block, counted within the same budget.
+    if (byteLength(page) + byteLength(receiptText) + (receiptText ? 80 : 0) <= budget) break;
     end = Math.min(entry.data.length, parsed.offset + Math.max(4, Math.floor((end - parsed.offset) / 2)));
   } while (end > parsed.offset);
-  if (!page.structuredContent.response.nextCursor) deleteStored(parsed.id);
-  return page;
+  return { ...page, ...(receiptText ? { receiptText } : {}) };
 }
 
 function truncateUtf8(value, limit) {
@@ -141,7 +151,7 @@ function compactValue(value, controls, state, depth = 0) {
 function scalarSummary(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const output = {};
-  const preferred = new Set(["ok", "state", "mode", "status", "reason", "planHash", "contractId", "module", "error", "warn", "total", "issueCount", "scenarioCount", "durationMs"]);
+  const preferred = new Set(["ok", "state", "mode", "status", "reason", "planHash", "runId", "executionStatus", "validationStatus", "contractId", "module", "error", "warn", "total", "issueCount", "scenarioCount", "durationMs"]);
   for (const [key, item] of Object.entries(value)) {
     if (preferred.has(key) && (item === null || ["string", "number", "boolean"].includes(typeof item))) output[key] = item;
   }
@@ -185,6 +195,8 @@ function applyResultBudget(toolName, response, result) {
     nextCursor: stored ? stored.cursor : null,
     storedBytes: stored ? stored.bytes : 0,
     storedComplete: stored ? stored.complete : true,
+    returnedBytes: controls.maxBytes,
+    estimatedTokens: Math.ceil(controls.maxBytes / 4),
   };
   structuredContent = { ...structuredContent, response: responseMeta };
   returnedBytes = byteLength({ text, structuredContent });
@@ -197,7 +209,7 @@ function applyResultBudget(toolName, response, result) {
       responseMeta.storedComplete = stored.complete;
     }
     const essential = {};
-    for (const key of ["ok", "state", "status", "reason", "planHash"]) {
+    for (const key of ["ok", "state", "status", "reason", "planHash", "runId", "executionStatus", "validationStatus"]) {
       if (Object.hasOwn(structuredContent, key)) {
         const value = structuredContent[key];
         if (value === null || ["string", "number", "boolean"].includes(typeof value)) {
@@ -211,8 +223,6 @@ function applyResultBudget(toolName, response, result) {
     if (byteLength({ text, structuredContent }) > controls.maxBytes) text = "";
     returnedBytes = byteLength({ text, structuredContent });
   }
-  responseMeta.returnedBytes = 0;
-  responseMeta.estimatedTokens = 0;
   for (let index = 0; index < 8; index += 1) {
     returnedBytes = byteLength({ text, structuredContent });
     if (responseMeta.returnedBytes === returnedBytes

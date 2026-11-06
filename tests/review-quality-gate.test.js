@@ -155,6 +155,7 @@ test("review baseline 不允许吸收损坏的平台策略配置", () => {
   const plan = buildReviewBaselinePlan(root, { changedFiles: [] });
   assert.equal(plan.ok, false);
   assert.equal(plan.reason, "baseline-infrastructure-invalid");
+  assert.equal(fs.existsSync(path.join(root, ".wl-skills/state/bd/cache/source-index-v1.json")), false);
 });
 
 test("项目级 baseline 拒绝模块切片覆盖全局基线", () => {

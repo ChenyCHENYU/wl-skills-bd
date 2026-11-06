@@ -24,6 +24,25 @@
 
 适用于**已接入的 Java 8 / Spring Boot 2 后端工程**。当前已验证的生成 Profile 是 `jh4j3-openapi3`：jh4j-cloud 3.1、MyBatis-Plus、OpenAPI 3。其他技术栈需先核对兼容矩阵，不根据项目名称套用。
 
+关键集成可在 `quality-gate.json` 用 `requiredIntegrationBindings` 固定交付范围：缺绑定、治理声明、实际调用或当前测试证据时阻断。既有公共接口直接复用优先，必经链路不能默认关闭后静默成功；确需 outbox 时另验证驱动、停机恢复和未知结果。参见[集成治理示例](files/.wl-skills-bd/integration-governance.example.json)和[失败场景与证据指南](files/.github/guides/integration-failure-contracts.md)。旧项目未采用时保持兼容，不能据此声称关键链路已验证。
+
+**确认技能是否生效：**
+
+- GPT、GLM 等模型由 Codex、Claude Code 或具体 VS Code 插件读取项目入口；模型名称本身不代表已加载技能。
+- 先在实际项目根运行 `npx --no-install wl-skills-bd doctor-host --host codex --json`，按实际宿主调整 `--host`；这是入口诊断，不能代替一次真实调用。
+- 支持原生技能时可说：`$wl-skills-bd 请在 <项目绝对路径> 中 <完整任务>`；不支持该语法时，让 Agent 先读取 `.agents/skills/wl-skills-bd/SKILL.md`。
+- 首条进度应展示真实 `notice.summary`（旧版 `notice`），交付用 `npx --no-install wl-skills-bd status --run-id <runId> --json` 核对执行与待检查项；自动选择取决于宿主，不能据安装承诺每次隐式任务都会触发。
+
+`doctor-host` 的 `discoveryCoverage` 会并列展示当前项目五包的安装版本、原生入口候选、需复核项与缺失入口。候选表示元数据可解析；本地修改、执行器版本、宿主加载和真实执行分别核验，未接入的兄弟包不会自动安装。
+
+同时使用多个宿主时，在项目 `wlSkills.hosts` 或安装命令 `--hosts codex,claude,zcode` 中明确选择实际宿主；模型名不参与目录选择。五包各保留一个任务网关，具体 Skill 按需读取，不复制整套技能到每个编辑器。Qoder 使用 `.qoder/skills` 原生目录；Trae 当前仅核实规则引导和手动导入，不把 `.agents` 文件存在当作原生发现成功。
+
+四个 MCP 服务会先显示简短中文调用回执，保留实际 `runId`、工具名与执行/验证状态；部分验证会说明未完成原因。机器调用方优先读取 `structuredContent`，兼容 JSON 保留在后续文本块，不再固定对 `content[0].text` 做 `JSON.parse`。仅工具返回、计划建立、检查通过分别展示；没有关联检查记录时明确说明。
+
+为兼容会过滤顶层组合 Schema 的宿主，`tools/list` 与 `protocol describe` 使用同一输入投影，并在 `_meta["wl/schemaProjection"]` 标明非等价、条件仍由服务端验证。首次调用必填字段、模式依赖与续页条件继续按完整契约严格校验；正式写入仍需原预览 `planHash` 和明确确认。
+
+ZCode 用户请使用 `--host zcode`，打开实际项目，在 Settings → Skills 刷新并核对启用；仍未出现时用新会话验证。ZCode 不会递归发现所有子项目，也不会合并子项目 AGENTS；不要为显示五包而复制同名入口。每包说明应把具体用途放在前 250 字符，超 1024 字符会被丢弃。显式选择和自然语言自动选择共用技能清单，自动选择还受元数据预算、当前 Agent 的工具开关与任务匹配影响。[官方技能说明](https://zcode.z.ai/en/docs/skill)
+
 ## 后端怎么安装
 
 **这是 Node.js 工具包，不是 Maven 业务依赖。** Node.js 22+ 运行安装器、扫描器和 MCP；Java 8 / Maven 编译和验证业务代码。纯 Java 仓库可以直接用 `npx`，无需为了接入创建前端工程。
@@ -36,7 +55,7 @@
 npx @agile-team/wl-skills-bd init --json
 ```
 
-查看待写入的规范、Skill、编辑器入口、MCP 和质量规则文件，取得 `planHash`。这一步不修改项目。
+默认采用 compact：只预览选定宿主的短入口、一个通用技能 gateway 与 `.wl-skills/state/bd/manifest.json`，规范、Skill 正文、模板、schema 和示例留在 npm 包内。取得 `planHash` 后再确认；这一步不修改项目。
 
 ### 2. 确认并安装
 
@@ -45,7 +64,27 @@ npx @agile-team/wl-skills-bd init --plan-hash <planHash> --confirm
 npx @agile-team/wl-skills-bd check --json
 ```
 
-只写本包受管资产，保留项目已有内容；`check` 检查安装完整性与漂移。纯 Java 仓库的 MCP 调用固定到安装版本。安装器不自动修改业务源码或 POM。
+只写本包受管资产，保留项目已有内容；`check` 检查安装完整性与漂移。显式启用的 MCP 启动项目 `node_modules` 中已安装的本包，不使用浮动 `npx`。安装器不自动修改业务源码或 POM。
+
+### 宿主与资源配置
+
+优先使用项目 `package.json` 的 `wlSkills`；纯 Java 仓库可只创建 `.wl-skills/config.json`，不需要新增 package.json：
+
+```json
+{ "schemaVersion": 1, "integration": "compact", "hosts": ["codex", "zcode", "kilo"], "mcp": false }
+```
+
+命令行 `--hosts codex,zcode,kilo` 优先于配置；`--editor` 是兼容别名。未配置时默认 Codex 通用入口，不通过现有 `.cursor` 等目录猜测实际宿主。多个宿主共用发现根时仅生成一份 gateway；Claude/Cline/Kiro 按选定宿主生成必要入口。`--hosts all` 必须显式选择，旧 Windsurf 名称兼容为 Devin 通用入口，不再新增 `.windsurfrules`。
+
+MCP 默认关闭；需要时在配置设 `mcp: true` 或命令加 `--mcp`（`--no-mcp` 可显式关闭）。安装器按所选宿主的已验证格式规划原生配置，例如 Codex TOML、VS Code 的 `servers` 和其他宿主对应的 JSON/JSONC 容器；未验证的宿主显示手动接入诊断，不猜测配置。MCP 需要当前项目安装本包依赖；纯 Java 项目仅使用一次性 CLI 时仍可用 `npx`，没有本地依赖的 MCP 状态会明确显示运行时缺失。
+
+MCP 归属集中在清单 `managedMcp`，不再与普通文件重复登记。切换宿主、关闭 MCP 和 `clean` 仅移除本包经哈希核验的节点；用户同名服务、配置注释和修改内容保留，`--force` 也不重新认领。原生配置、项目配置和清单沿用同一个预览 `planHash`、写前重算与事务回滚；配置存在只证明静态接线，连接与工具发现仍需在宿主中实际验证。
+
+`--integration expanded` 可显式导出完整包资源；默认 compact 按 task 返回的实际物理路径读取本版本 npm 资源，项目原路径覆盖项优先，回执记录包版本和内容哈希。保持内部相对目录后，技能间引用仍从同一包解析。
+
+从旧版本 `update --integration compact` 会提供新增、保留、移除及冲突预览，只移除 manifest 拥有且未修改的副本，用户修改与其他包贡献继续保留。旧 manifest 和运行记录向后读取；新的安装清单、运行记录、代码生成清单、备份、缓存和 DDL 台账统一写入 `.wl-skills/state/bd/`。项目 profile、契约、实际配置、凭据和业务文档保持原位，未擅自搬迁或删除。共享 `.wl-skills/state/.gitignore` 仅忽略各包的 runs、cache、backups；manifest 可提交，保留团队已有忽略行，clean 不删除该共享文件。
+
+POM 直接引用的 `.github/java-quality` 配置继续保留，支持 Maven 子模块；动态质量目录引用采取保守保留。安装器不自动迁移 POM；新项目质量门应按包内 Maven 模板显式接入并运行 `mvn verify -Pwl-quality`。
 
 ### 3. 看第一份结果
 
@@ -72,12 +111,16 @@ npx @agile-team/wl-skills-bd validate . --json
 # 路径替换为项目实际文件；runId 使用 task 返回值
 npx @agile-team/wl-skills-bd task --input "修复订单 Mapper SQL 问题并复查" --target-file src/main/resources/mapper/OrderMapper.xml --json
 npx @agile-team/wl-skills-bd validate src/main/resources/mapper/OrderMapper.xml --rules B3 --run-id <runId> --json
-npx @agile-team/wl-skills-bd status --run-id <runId> --json
+npx --no-install wl-skills-bd status --run-id <runId> --json
 ```
 
 脚本负责可证明安全的机械修改，AI 解释差异与业务语义；权限、租户、SQL 语义和业务算法仍需审阅。单条规则通过只证明这次检查范围，未执行的规则、Java 构建和运行验证会保留未验证状态。
 
 新建接口、加字段或增加业务命令走另一条同样明确的链：**更新契约 → 校验 → 预览生成 → 确认写入 → 前后端对账 → 编译测试 → 运行验收**。详见 [代码生成流程](files/.github/guides/codegen-workflow.md) 与 [业务交付闭环](files/.github/guides/business-closure-playbook.md)。
+
+故障诊断与修复时，可用 `npx --no-install wl-skills-bd troubleshoot --file logs/app.log --target <项目根> --json` 检查明确指定的本地日志；MCP 使用已有 `wls_be_troubleshoot` 的 `logFile`。只读取最近至多 1MiB，返回异常分类、行号及证据哈希，不返回日志正文、不创建监控任务。未命中、读取截断或日志缺失均不能证明系统健康；根据真实根因修复后还需复验日志和业务状态。
+
+B33 提示有限批次的时间单游标可能反复读取或遗漏同一时间的数据；它只要求人工核对唯一性、精度和跨批推进，不自动改水位、比较符或投递语义。出队驱动、认领后崩溃和完成回写失败仍需真实隔离场景验证，不能由静态规则代替。
 
 ## 项目与流水线怎么配合
 
@@ -117,3 +160,7 @@ BD 提供后端规则与执行器；**Gate 负责跨包编排和质量闭环**�
 | **skills-bd** | Java 后端契约、生成与质量检查 |
 | [skills-test](https://github.com/ChenyCHENYU/wl-skills-test) | 测试规划、执行与验收证据 |
 | [skills-design](https://github.com/ChenyCHENYU/wl-skills-design) | 需求、设计与交付文档 |
+
+### 事故复发的变更交付检查
+
+B34定位真实Spring组件的多构造器装配风险。`validate`与`review run`还自动检查本次Bean、公共JAR、DDL与配置变更的本地交付证据；未验证不得冒充就绪。见[可执行检查与证据格式](files/.github/guides/change-readiness.md)。真实Spring上下文验收、私服依赖可获取性、逐环境DDL快照分别取证；配置归属未知时apply零写入。升级项目执行器并让CI实际执行检查、使用失败退出码阻断，不能只阅读新版文档。

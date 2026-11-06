@@ -6,7 +6,7 @@
 
 | 编号 | 实现 | 默认门禁 | 说明 |
 |---|---|:---:|---|
-| B1~B32 | `lib/be-rule-plan.js` + `scan-context.js` + `be-rules.js` | 按 severity | 规则前置短路、最小文件读取、执行/缓存证据、Controller 端点及 SARIF/Markdown/JSON；B31 复用两级缓存 Source Index，B32 校验跨服务 DTO 反序列化入口 |
+| B1~B34 | `lib/be-rule-plan.js` + `scan-context.js` + `be-rules.js` | 按 severity | 规则前置短路、最小文件读取、执行/缓存证据、Controller 端点及 SARIF/Markdown/JSON；B31 复用两级缓存 Source Index，B32 校验跨服务 DTO 反序列化入口 |
 | J1 | ArchUnit | 是 | 分层依赖 |
 | J2 | Checkstyle | 是 | 命名、Javadoc、import、规模 |
 | J3 | PMD 7 | 是 | 缺陷、复杂度、性能 |
@@ -24,6 +24,7 @@
 | standards/03/15 | 命名、import、Javadoc 和规模 | J2 | error | 是 |
 | standards/04/11 | 接口缺权限或公开声明 | regex B1 | error | 是 |
 | standards/05/10 | 写用例缺事务边界 | regex B5 | error | 是 |
+| standards/05/14 | 标准 Spring 直接组件多个显式构造器，无默认或构造注入入口 | regex B34 + 有界成员解析 | error/manual | 是 |
 | standards/06 | 可执行 SQL 使用 `SELECT *` | regex B3 | error | 是 |
 | standards/06/11 | MyBatis 未登记文本替换 | regex B4 | error | 是 |
 | standards/06/11 | SQL 缺租户谓词或验证过的统一拦截器 | regex B7 | error | 是 |
@@ -50,6 +51,7 @@
 | standards/15/19 | 业务或接口方法缺 Javadoc | B12/J2 | warning/门禁组合 |
 | standards/20/21 | Redis 序列化、超大批次 | B16/B19 | warning |
 | standards/22 | HTTP 无超时、Swagger 混用、巨型 Service | B21~B23 | warning/error 按证据 |
+| standards/22/30 | 有限增量查询的非唯一单时间水位 | B33 | warning/manual；核对同值跨批与恢复，不能机械改比较符 |
 | standards/03/15/16/17/19 | P3C 存量规则 | J6 | 单独执行、非阻断 |
 | standards/07 | DTO/VO 业务字段边界 | Schema + 模板 + review | 业务语义仍需人工确认 |
 | standards/09/10 | 敏感日志、事务内远程调用 | review | 静态工具不能完整证明语义安全 |

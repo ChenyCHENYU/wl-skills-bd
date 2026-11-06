@@ -6,11 +6,13 @@
 
 | 层 | 事实源 | 边界 |
 |---|---|---|
-| 事实 | Git diff、B1~B32、Maven POM、JaCoCo/JUnit XML、项目证据文件 | 只采集可复现事实，不猜业务语义 |
+| 事实 | Git diff、B1~B34、Maven POM、JaCoCo/JUnit XML、项目证据文件 | 只采集可复现事实，不猜业务语义 |
 | 策略 | `quality-gate.json`、`integration-adapters.json`、`quality-assertions.json`、`supply-chain.json` | 由项目/平台团队维护并明确 owner/sourceRef |
 | 动作 | review、适配实现 plan、精确修复 plan | 写操作必须 planHash、确认、备份、复验和失败回滚 |
 
 没有项目策略时，供应链只输出清单，平台断言和 MQ 适配不产生阻断；配置文件里出现 MQ 地址不能证明模块已经接线。
+
+已确认需要作为交付条件的关键集成，使用 `quality-gate.json.requiredIntegrationBindings` 显式登记 binding ID。其缺失、缺行为契约或缺本轮执行证据须阻断，不能靠历史基线或豁免表示完成；默认空列表保留未采用项目的兼容性。未采用与已验证必须分开显示，不把规则存在当作项目生效。
 
 ## 2. 变更级 review
 
@@ -54,6 +56,8 @@ BD 不内置平台 Producer/Consumer API。平台描述符声明：
 
 协议前提、顺序、单位、容量、未知结果和最小真实边界回归，按 [集成失败场景与交付证据](../guides/integration-failure-contracts.md) 声明。`delivery-policy.json` 是项目选择的交付策略，review 核对激活 profile、实际 Maven 目标、目标 Java、JUnit、完整输入清单及产物指纹；不执行构建/部署。未配置如实显示，执行证据缺口不可用基线或豁免吸收。
 
+关键集成的 `behavior.delivery`、`activation`、`guards` 明确调用方式、启用状态与校验归属；binding `callSites` 对齐精确方法、实际调用及项目禁止的常量覆盖。检查可定位的行为，不能用注释替代外部调用、用固定成功数量掩盖未调用，或由调用方另建提供方业务门槛。简单接口直调优先，确需 outbox 时另验实际驱动、无新业务积压、退出恢复和写方幂等。字段含义与采用步骤保持在上述指南，避免每个 Skill 各写一套。
+
 平台实现 recipe 只能读取项目内模板并新增项目内文件；目标已存在时阻断，禁止覆盖不同平台的存量封装。
 
 ## 4. 通用边界断言
@@ -86,6 +90,8 @@ BD 不内置平台 Producer/Consumer API。平台描述符声明：
 - 禁止自动修改已有平台封装；
 - 禁止把 warning、历史基线或过期豁免静默隐藏；
 - 禁止让 `confirmApply=true` 代替用户对预览的实际评审。
+- 禁止把未配置、未执行或已过期的关键集成证据写成已闭环，或通过删除事故回归用例获得通过。
+- 禁止把本地包升级、静态规则通过视为项目 CI/分支保护/部署已生效；交付必须核对实际运行入口和产物。
 
 ## 变更记录
 

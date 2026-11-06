@@ -12,14 +12,11 @@ metadata:
 
 # standard-env-config-be
 
-## Pre-flight 模型声明
+## Pre-flight 检查清单
 
-```text
-模型声明：🚀 已触发技能 standard-env-config-be/SKILL.md
-模型声明：✅ 已读取 standards/24-multi-env.md 与 25-config-layering.md
-模型声明：✅ 已确认项目根、目标客户/环境和允许变更的配置范围
-⚠️ doctor/troubleshoot 默认只读；init/migrate/fix 必须先预览并取得明确确认
-```
+- [ ] 读取 standards/24-multi-env.md 与 25-config-layering.md
+- [ ] 确认项目根、目标客户/环境和允许变更的配置范围
+- [ ] ⚠️ doctor/troubleshoot 默认只读；init/migrate/fix 必须先预览并取得明确确认
 
 ## 路由
 
@@ -47,3 +44,5 @@ metadata:
 - 启动故障先按最底层异常分类：Nacos 403 看进程凭据/权限，ClassNotFound 看 BOM 与运行包，Mapper Binding 看 B26，IDEA target 看 doctor 工具链项，MQ CODE 13 与启动状态分开验收。
 
 完整参数与验收清单见同目录 `USAGE.md`。
+
+配置编辑前按 [变更交付检查](../../../guides/change-readiness.md) 确认归属和已有授权；归属未知时先报告建议，不直接应用兜底值。

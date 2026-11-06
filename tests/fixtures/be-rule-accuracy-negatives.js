@@ -36,4 +36,5 @@ module.exports = [
     ...java("SecondController", "@RequestMapping(\"/demo\") class SecondController { @PostMapping(\"/item\") public void save() {} }"),
   }),
   safe("B31", { "docs/db-spec/demo.json": JSON.stringify({ tables: [] }) }),
+  safe("B34", java("Client", "import org.springframework.stereotype.Component; import org.springframework.beans.factory.annotation.Autowired; @Component class Client { @Autowired public Client(Dep dep) {} Client(Dep dep, int timeout) {} }")),
 ];

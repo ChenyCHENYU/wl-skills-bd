@@ -7,10 +7,8 @@
  */
 
 const fs = require("fs");
-const { spawnSync } = require("child_process");
 const ruleCatalog = require("../../files/.wl-skills-bd/rules/catalog.json");
 const capabilities = require("../../files/.wl-skills-bd/capabilities.json");
-const { runBeRules } = require("../../lib/be-rules");
 const { normalizeRel, resolveWithin } = require("../../lib/manifest");
 const { projectRoot } = require("../project-root");
 
@@ -20,15 +18,6 @@ const RULE_DESC = Object.fromEntries(
     .map((rule) => [rule.id, rule.title]),
 );
 
-function stagedFiles(target) {
-  const result = spawnSync("git", ["diff", "--cached", "--name-only", "--diff-filter=ACMR"], {
-    cwd: target,
-    encoding: "utf8",
-    windowsHide: true,
-  });
-  if (result.status !== 0) return [];
-  return (result.stdout || "").split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
-}
 
 function issueView(value, detail) {
   if (detail === "full") return value;
@@ -67,11 +56,7 @@ function handleValidate(args = {}) {
   }
 
   const relScan = args.path ? normalizeRel(args.path) : undefined;
-  const changed = Array.isArray(args.changed) && args.changed.length > 0
-    ? args.changed.map((value) => normalizeRel(value))
-    : args.staged === true
-      ? stagedFiles(target)
-      : undefined;
+  const changed = Array.isArray(args.changed) && args.changed.length > 0 ? args.changed.map(value => normalizeRel(value)) : undefined;
   const detail = args.detail || (args.maxIssues !== undefined ? "compact" : "summary");
   const maxItems = args.maxIssues !== undefined
     ? Math.max(0, Math.min(Number(args.maxIssues) || 0, 500))
@@ -79,12 +64,11 @@ function handleValidate(args = {}) {
   const maxBytes = Math.max(4096, Math.min(Number(args.maxBytes) || 20000, 200000));
   const runtime = require("../../lib/task-runtime");
   const handle = runtime.validationStart(target, { runId: args.runId, targets: runtime.checkTargets(target, relScan) });
-  const scanned = runBeRules(target, {
+  const scanned = runtime.validate(target, {
     scanRel: relScan,
     quick: args.quick === true,
-    stagedFiles: changed,
     rules: Array.isArray(args.rules) ? args.rules : undefined,
-  });
+  }, { staged: args.staged === true, changedFiles: changed });
   const receipt = runtime.validationFinish(handle, scanned, scanned.stats.error > 0 ? 1 : 0);
   const issues = args.severity ? scanned.issues.filter((issue) => issue.severity === args.severity) : scanned.issues;
   const viewStats = {
@@ -103,7 +87,8 @@ function handleValidate(args = {}) {
   const coverage = scanned.coverage;
   const execution = scanned.execution;
   const stats = scanned.stats;
-  const status = stats.error > 0 ? "failed" : coverage.status !== "complete" ? "partial" : stats.warn > 0 ? "warning" : "passed";
+  const changeVerified = runtime.readinessVerified(scanned.changeReadiness);
+  const status = stats.error > 0 ? "failed" : coverage.status !== "complete" || !changeVerified ? "partial" : stats.warn > 0 ? "warning" : "passed";
 
   // 按规则分组：摘要只保留计数，compact/full 才携带有限问题明细。
   const byRule = {};
@@ -113,6 +98,7 @@ function handleValidate(args = {}) {
   }
 
   const lines = [`扫描：${scanRoot}；模式=${coverage.mode}；覆盖=${coverage.status}`, `runId: ${handle.metadata.runId}；真实 B 规则检查回执已记录；Java 门与模型读取未验证`, ""];
+  lines.push(`变更交付：${scanned.changeReadiness.state}；${scanned.changeReadiness.note || "当前范围未触发交付风险检查"}`);
   if (coverage.skippedRules.length > 0) {
     lines.push(`未评估规则：${coverage.skippedRules.map((item) => item.rule).join(", ")}（请用 full 扫描补齐）`);
     lines.push("");
@@ -140,7 +126,7 @@ function handleValidate(args = {}) {
 
   const returnedIssues = detail === "summary" ? [] : issues.slice(0, maxItems).map((value) => issueView(value, detail));
   const structuredContent = {
-    ok: stats.error === 0 && coverage.status === "complete",
+    ok: stats.error === 0 && coverage.status === "complete" && changeVerified,
     status,
     coverage,
     evaluatedRules: scanned.evaluatedRules,
@@ -160,14 +146,20 @@ function handleValidate(args = {}) {
     suppressed: suppressed.length,
     execution,
     runId: handle.metadata.runId,
+    executionStatus: receipt.executionStatus,
+    validationStatus: receipt.validationStatus,
     receipt,
+    changeReadiness: { state: scanned.changeReadiness.state, checks: scanned.changeReadiness.checks.map(item => ({ id: item.id, status: item.status, fileCount: item.files.length })), note: scanned.changeReadiness.note || null },
   };
 
   if (issues.length === 0) {
+    const evaluatedScope = scanned.evaluatedRules.length === capabilities.backendRules.count
+      ? capabilities.backendRules.displayRange
+      : `已评估规则（${scanned.evaluatedRules.join("、")}）`;
     const state = stats.error > 0
       ? "❌ 当前筛选未展示阻断项，完整扫描仍有错误"
       : stats.warn > 0 ? "⚠️ 当前筛选未展示警告项，完整扫描仍有警告"
-      : coverage.status === "complete" ? `✅ 未发现 ${capabilities.backendRules.displayRange} 违规` : "⚠️ 当前覆盖不完整，已评估规则未发现违规";
+      : coverage.status === "complete" ? `✅ ${evaluatedScope} 未发现违规` : "⚠️ 当前覆盖不完整，已评估规则未发现违规";
     return {
       text: `${state}；已盘点 ${endpoints.length} 个 Controller 端点。\n${lines.slice(1).join("\n")}\n注：架构、格式和缺陷仍需配合 ArchUnit/Checkstyle/PMD/SpotBugs/Spotless。`,
       structuredContent,

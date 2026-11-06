@@ -5,13 +5,14 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const installer = require("../lib/installer");
+const buildPlan = (root, options = {}) => installer.buildPlan(root, { integration: "expanded", hosts: "all", mcp: true, ...options });
 const { resolveWithin } = require("../lib/manifest");
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "wl-bd-installer-"));
 const apply = (plan, options = {}) => installer.applyPlan(plan, { confirm: true, planHash: plan.planHash, ...options });
 
 try {
-  const initialPlan = installer.buildPlan(root);
+  const initialPlan = buildPlan(root);
   assert.ok(initialPlan.actions.length > 20, "应发现待安装资产");
   assert.ok(initialPlan.actions.every((item) => item.action === "add"));
 
@@ -29,7 +30,7 @@ try {
     true,
     "仅 LF/CRLF 不同不应被判定为受管文件漂移",
   );
-  const eolPlan = installer.buildPlan(root);
+  const eolPlan = buildPlan(root);
   assert.strictEqual(
     eolPlan.actions.find((item) => item.rel === eolRel).action,
     "unchanged",
@@ -43,14 +44,15 @@ try {
   assert.strictEqual(installer.check(root).ok, true, "未受管 profile.local 不应制造安装漂移");
 
   const conflictRel = ".cursor/mcp.json";
-  const missingRel = ".vscode/mcp.json";
+  const missingRel = ".kiro/settings/mcp.json";
   const conflictFile = path.join(root, conflictRel);
+  const originalMcp = fs.readFileSync(conflictFile, "utf8");
   const customizedMcp = JSON.parse(fs.readFileSync(conflictFile, "utf8"));
   customizedMcp.mcpServers["wl-skills-bd"].args.push("local-change");
   fs.writeFileSync(conflictFile, JSON.stringify(customizedMcp));
   fs.unlinkSync(path.join(root, missingRel));
 
-  const conflictPlan = installer.buildPlan(root);
+  const conflictPlan = buildPlan(root);
   assert.ok(conflictPlan.actions.some((item) => item.rel === conflictRel && item.action === "conflict"));
   assert.ok(conflictPlan.actions.some((item) => item.rel === missingRel && item.action === "add"));
   const blocked = apply(conflictPlan);
@@ -58,12 +60,11 @@ try {
   assert.strictEqual(fs.existsSync(path.join(root, missingRel)), false, "冲突时必须零写入");
 
   const forced = apply(conflictPlan, { force: true });
-  assert.strictEqual(forced.ok, true);
+  assert.strictEqual(forced.ok, false, "force也不覆盖被用户修改的原生MCP节点");
+  assert.deepEqual(JSON.parse(fs.readFileSync(conflictFile, "utf8")), customizedMcp);
+  fs.writeFileSync(conflictFile, originalMcp);
+  assert.strictEqual(apply(buildPlan(root)).ok, true);
   assert.strictEqual(installer.check(root).ok, true);
-  assert.ok(
-    fs.existsSync(path.join(root, ".wl-skills-bd", ".state", "backups", forced.backupId, conflictRel)),
-    "force 覆盖前必须备份",
-  );
 
   const userMcp = JSON.parse(fs.readFileSync(conflictFile, "utf8"));
   userMcp.mcpServers["wl-skills-bd"].args.push("user-owned");
@@ -84,13 +85,13 @@ try {
     fs.writeFileSync(path.join(sourceRoot, "a.txt"), "before-a\n");
     fs.writeFileSync(path.join(sourceRoot, "b.txt"), "before-b\n");
     assert.strictEqual(
-      apply(installer.buildPlan(rollbackRoot, { sourceRoot })).ok,
+      apply(buildPlan(rollbackRoot, { sourceRoot })).ok,
       true,
     );
     const manifestBefore = fs.readFileSync(path.join(rollbackRoot, installer.MANIFEST_NAME));
     fs.writeFileSync(path.join(sourceRoot, "a.txt"), "after-a\n");
     fs.writeFileSync(path.join(sourceRoot, "b.txt"), "after-b\n");
-    const failingPlan = installer.buildPlan(rollbackRoot, { sourceRoot });
+    const failingPlan = buildPlan(rollbackRoot, { sourceRoot });
     const originalRename = fs.renameSync;
     let injected = false;
     fs.renameSync = (from, to) => {
@@ -112,7 +113,7 @@ try {
       "中途失败必须恢复原 manifest",
     );
     assert.strictEqual(
-      fs.existsSync(path.join(rollbackRoot, ".wl-skills-bd", ".state", "backups", rolledBack.backupId)),
+      fs.existsSync(path.join(rollbackRoot, ".wl-skills", "state", "bd", "backups", rolledBack.backupId)),
       false,
       "失败事务完成回滚后不得残留本次临时备份目录",
     );
@@ -124,12 +125,12 @@ try {
   const driftSource = fs.mkdtempSync(path.join(os.tmpdir(), "wl-bd-installer-drift-source-"));
   try {
     fs.writeFileSync(path.join(driftSource, "a.txt"), "package\n");
-    const addPlan = installer.buildPlan(driftRoot, { sourceRoot: driftSource });
+    const addPlan = buildPlan(driftRoot, { sourceRoot: driftSource });
     fs.writeFileSync(path.join(driftRoot, "a.txt"), "user\n");
     assert.strictEqual(apply(addPlan).reason, "plan-changed");
     assert.strictEqual(fs.readFileSync(path.join(driftRoot, "a.txt"), "utf8"), "user\n");
     fs.unlinkSync(path.join(driftRoot, "a.txt"));
-    assert.strictEqual(apply(installer.buildPlan(driftRoot, { sourceRoot: driftSource })).ok, true);
+    assert.strictEqual(apply(buildPlan(driftRoot, { sourceRoot: driftSource })).ok, true);
     const cleanPlan = installer.buildCleanPlan(driftRoot);
     fs.appendFileSync(path.join(driftRoot, "a.txt"), "local\n");
     assert.strictEqual(installer.applyCleanPlan(cleanPlan, { confirm: true, planHash: cleanPlan.planHash }).reason, "plan-changed");
@@ -143,7 +144,7 @@ try {
   try {
     fs.writeFileSync(path.join(cleanSource, "a.txt"), "a\n");
     fs.writeFileSync(path.join(cleanSource, "b.txt"), "b\n");
-    assert.strictEqual(apply(installer.buildPlan(cleanRoot, { sourceRoot: cleanSource })).ok, true);
+    assert.strictEqual(apply(buildPlan(cleanRoot, { sourceRoot: cleanSource })).ok, true);
     const cleanPlan = installer.buildCleanPlan(cleanRoot);
     const originalUnlink = fs.unlinkSync;
     let injected = false;
@@ -164,7 +165,7 @@ try {
     const retryCleanPlan = installer.buildCleanPlan(cleanRoot);
     const successfulClean = installer.applyCleanPlan(retryCleanPlan, { confirm: true, planHash: retryCleanPlan.planHash });
     assert.strictEqual(successfulClean.ok, true);
-    assert.ok(fs.existsSync(path.join(cleanRoot, ".wl-skills-bd", ".state", "clean-backups", successfulClean.backupId, "a.txt")));
+    assert.ok(fs.existsSync(path.join(cleanRoot, ".wl-skills", "state", "bd", "backups", "clean", successfulClean.backupId, "a.txt")));
   } finally {
     fs.rmSync(cleanRoot, { recursive: true, force: true });
     fs.rmSync(cleanSource, { recursive: true, force: true });
@@ -174,10 +175,10 @@ try {
   try {
     fs.writeFileSync(path.join(raceSource, "a.txt"), "old-a\n");
     fs.writeFileSync(path.join(raceSource, "b.txt"), "old-b\n");
-    assert.strictEqual(apply(installer.buildPlan(raceRoot, { sourceRoot: raceSource })).ok, true);
+    assert.strictEqual(apply(buildPlan(raceRoot, { sourceRoot: raceSource })).ok, true);
     fs.writeFileSync(path.join(raceSource, "a.txt"), "new-a\n");
     fs.writeFileSync(path.join(raceSource, "b.txt"), "new-b\n");
-    const racePlan = installer.buildPlan(raceRoot, { sourceRoot: raceSource });
+    const racePlan = buildPlan(raceRoot, { sourceRoot: raceSource });
     const originalRename = fs.renameSync;
     let changed = false;
     fs.renameSync = (from, to) => {
@@ -223,12 +224,12 @@ try {
     const rel = ".wl-skills-bd/profiles/custom.json";
     fs.mkdirSync(path.dirname(path.join(profileSource, rel)), { recursive: true });
     fs.writeFileSync(path.join(profileSource, rel), '{"version":1}\n');
-    assert.strictEqual(apply(installer.buildPlan(profileRoot, { sourceRoot: profileSource })).ok, true);
+    assert.strictEqual(apply(buildPlan(profileRoot, { sourceRoot: profileSource })).ok, true);
     fs.writeFileSync(path.join(profileSource, rel), '{"version":2}\n');
-    const update = installer.buildPlan(profileRoot, { sourceRoot: profileSource });
+    const update = buildPlan(profileRoot, { sourceRoot: profileSource });
     assert.strictEqual(update.actions.find((item) => item.rel === rel).action, "update", "未改动的受管 profile 正常升级");
     fs.writeFileSync(path.join(profileRoot, rel), '{"projectCustomization":true}\n');
-    const custom = installer.buildPlan(profileRoot, { sourceRoot: profileSource });
+    const custom = buildPlan(profileRoot, { sourceRoot: profileSource });
     assert.strictEqual(custom.actions.find((item) => item.rel === rel).action, "unchanged", "项目实际定制必须保留");
   } finally { fs.rmSync(profileRoot, { recursive: true, force: true }); fs.rmSync(profileSource, { recursive: true, force: true }); }
   console.log("✅ installer：manifest、零写入冲突、备份、clean 保护、事务回滚与路径边界通过");

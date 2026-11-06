@@ -367,11 +367,10 @@ function handleConfig(args) {
   const root = projectRoot();
   const subcommand = args.subcommand;
   if (subcommand === "doctor") {
-    const { runConfigDoctor } = require("../../lib/config-doctor");
-    const result = runConfigDoctor(root, {
+    const result = require("../../lib/task-runtime").configDoctor(root, {
       probe: args.probe === true,
       probeTimeoutMs: typeof args.probeTimeoutMs === "number" ? args.probeTimeoutMs : 3000,
-    });
+    }, { runId: args.runId });
     const lines = result.checks.map((c) => `${c.ok ? "✅" : (c.severity === "warn" ? "⚠️ " : "❌")} ${c.id}: ${c.detail}${!c.ok && c.fix ? `\n  → ${c.fix}` : ""}`);
     return toolResult(lines.join("\n"), result, !result.ok);
   }
@@ -430,6 +429,7 @@ function handleConfig(args) {
       planHash: args.planHash,
       allowProductionWrites: args.allowProductionWrites === true,
     });
+    if (!result.ok) return blockedResult(`config fix apply 未执行：${result.message || result.reason}`, result.reason, result);
     return completedResult(`✅ config fix 完成：修复 ${result.closure.fixed}，剩余 ${result.closure.remaining}`, result);
   }
   return blockedResult(`未知 config 子命令：${subcommand}（支持 doctor/init/migrate/fix）`, "invalid-input");
@@ -437,6 +437,13 @@ function handleConfig(args) {
 
 function handleTroubleshoot(args) {
   const ts = require("../../lib/troubleshoot");
+  if (args.logFile !== undefined) {
+    if (args.keyword || args.list === true) return blockedResult("logFile 与 keyword/list 不能同时使用", "invalid-input");
+    try {
+      const result = require("../../lib/runtime-log").inspectRuntimeLog(projectRoot(), args.logFile);
+      return toolResult(`日志巡检：${result.summary.signals} 个信号，${result.summary.errors} 个严重信号。${result.limits}`, result, !result.ok);
+    } catch (error) { return blockedResult(error.message, "invalid-log-input"); }
+  }
   if (args.list === true) {
     return toolResult("故障诊断项：\n" + ts.listAllDiagnostics().map((d) => `  ${d.id}: ${d.title}`).join("\n"), { ok: true, list: ts.listAllDiagnostics() });
   }
@@ -521,7 +528,8 @@ function handleCatalog(args) {
 }
 
 function handleContext(args) {
-  const result = require("../../lib/context-planner").buildContextPlan(projectRoot(), {
+  const result = require("../../lib/context-planner").recordContextPlan(projectRoot(), {
+    runId: args.runId,
     module: args.module,
     task: args.task,
     keywords: args.keywords,
@@ -532,7 +540,7 @@ function handleContext(args) {
   });
   if (!result.ok) return blockedResult((result.errors || []).map((item) => `${item.path || item.code}: ${item.message}`).join("\n"), result.reason, result);
   return toolResult(
-    `上下文包：${result.module}；扫描模块 ${result.scanPolicy.scannedModules.join(", ")}；加载一跳快照 ${result.scanPolicy.loadedSnapshotModules.join(", ") || "无"}；选择 ${result.selection.selectedFiles} 个文件 / 约 ${result.selection.selectedTokens} tokens`,
+    `上下文包：${result.module}；边界验证=${result.validationStatus}；runId=${result.runId}；扫描模块 ${result.scanPolicy.scannedModules.join(", ")}；加载一跳快照 ${result.scanPolicy.loadedSnapshotModules.join(", ") || "无"}；选择 ${result.selection.selectedFiles} 个文件 / 约 ${result.selection.selectedTokens} tokens`,
     result,
   );
 }
@@ -565,13 +573,10 @@ function handleTest(args) {
   }
   const testCodegen = require("../../lib/test-codegen");
   if (args.mode === "scenarios") {
-    const { loadContract } = require("../../lib/contract");
-    const loaded = loadContract(file, { projectRoot: root });
-    if (!loaded.ok) return blockedResult(`契约校验失败\n${validationText(loaded)}`, "invalid-contract", { errors: loaded.errors });
-    const ops = loaded.contract.customOperations || [];
-    const all = [];
-    for (const op of ops) all.push({ operation: op.name, kind: op.kind, scenarios: testCodegen.buildTestScenarios(op, loaded.contract, loaded.profile).map((s) => ({ id: s.id, display: s.displayName, kind: s.kind })) });
-    return toolResult(`业务行为契约测试场景：${all.reduce((a, x) => a + x.scenarios.length, 0)} 个`, { ok: true, operations: all });
+    const result = testCodegen.listServiceTestScenarios(file, { projectRoot: root });
+    if (!result.ok) return blockedResult(`契约校验失败\n${validationText(result)}`, "invalid-contract", { errors: result.errors });
+    const count = result.operations.reduce((total, operation) => total + operation.scenarios.length, 0);
+    return toolResult(`业务行为契约测试场景：${count} 个`, result);
   }
   const result = testCodegen.generateServiceTest(file, { projectRoot: root });
   if (!result.ok) return blockedResult(`契约校验失败\n${validationText(result)}`, "invalid-contract", { errors: result.errors });
@@ -588,7 +593,7 @@ function handleReview(args) {
   if (mode === "run") {
     const engine = require("../../lib/review");
     const runtime = require("../../lib/task-runtime");
-    const handle = runtime.observation.beginExecution({ ...runtime.options(root, { runId: args.runId, targets: runtime.checkTargets(root) }), tool: "backend-change-review", readOnlyVerification: true });
+    const handle = runtime.observation.beginExecution({ ...runtime.executionOptions(root, { runId: args.runId, targets: runtime.checkTargets(root) }), tool: "backend-change-review", readOnlyVerification: true });
     const result = engine.runReview(root, {
       base: args.base,
       staged: args.staged === true,

@@ -16,6 +16,10 @@
       "items": { "enum": ["error", "warn", "info"] }
     },
     "requireCompleteRuleCoverage": { "type": "boolean" },
+    "requiredIntegrationBindings": {
+      "type": "array", "maxItems": 200, "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,63}$" }
+    },
     "warningBudget": { "type": ["integer", "null"], "minimum": 0 },
     "coverage": {
       "type": "object",

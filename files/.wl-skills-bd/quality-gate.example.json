@@ -4,6 +4,7 @@
   "baselineFile": ".wl-skills-bd/review-baseline.json",
   "blockSeverities": ["error"],
   "requireCompleteRuleCoverage": true,
+  "requiredIntegrationBindings": [],
   "warningBudget": null,
   "coverage": {
     "required": false,
