@@ -1,15 +1,15 @@
 {
   "schemaVersion": 3,
   "source": "conformance/support",
-  "sourceRevision": "sha256:1b992767626f4d9d2bcc685daf34105998e10461c4953737dd99a63bfc7f26d3",
+  "sourceRevision": "sha256:23227b2bf0ed60bcffde1b3fbc09d91ff0123a9dc57dcaf87ba83ee28aae388c",
   "contracts": {
     "protocol": 1,
     "resultCore": 1,
     "executorInvoke": 1
   },
   "files": {
-    "task-observability.cjs": "41d7aa983ed57563a11f230916293fca378cdaf97c8395181c2587a0d18f8302",
-    "task-observability.schema.json": "af9ff00a4933b97f5e8d269230dee2a4f9c9606a5209ff0f40d86deb7e5ff5b0",
+    "task-observability.cjs": "daa0854ddadbbeaf1aba4c1cc708aa23a8d624ad2833e68bd08622ea5e91a600",
+    "task-observability.schema.json": "0cd3f1b603335a4cf2087c2856584afdcb95b5eb441d9d08057a8484d6f11d1c",
     "host-profiles.cjs": "75f3beef1eefc050d11c7f1471d478f940858bea2905e55d302298b3c32a250e",
     "project-integration.cjs": "460e89276b10b1c0dd24d67574b405f8a4942c495579fa06cd6a4d74471973a0",
     "mcp-config.cjs": "85a8834af563d5625aaa2da4580f8833c649ac943cce1be49ace71bba42bfc42",
@@ -41,7 +41,7 @@
   },
   "distributionSources": {
     "shared-jsonc.cjs": "d14a867820a6125cd4260a9df201741753dd9270672c34d6fafddb136e0b79a5",
-    "vendor/jsonc-parser/LICENSE.md": "c3a24c02d678e5f0711623dcf3ab3f243b273c2633f638a1fa8e35fb7c7f8e4d",
+    "vendor/jsonc-parser/LICENSE.md": "d0e26984080b12c7830983ef4de2ec522e1aa94047f2753347953b278e9c66e0",
     "vendor/jsonc-parser/main.js": "6dc132e2e792a9616688ff93d10dd671c1fbcfa3301d76bff3e81193d049337d",
     "vendor/jsonc-parser/package.json": "81747147ae969bd9386a096d1fad222dbea8e203eb17f02d671eb0f97cab4d25",
     "vendor/jsonc-parser/impl/edit.js": "9ecd115039cf7a478f223e4a9649170c7f5e8fd8016df1b267723b57553f9483",
@@ -58,8 +58,8 @@
   },
   "distributionProfile": "bd",
   "distributionFiles": {
-    "lib/task-observability.cjs": "41d7aa983ed57563a11f230916293fca378cdaf97c8395181c2587a0d18f8302",
-    "lib/task-observability.schema.json": "af9ff00a4933b97f5e8d269230dee2a4f9c9606a5209ff0f40d86deb7e5ff5b0",
+    "lib/task-observability.cjs": "daa0854ddadbbeaf1aba4c1cc708aa23a8d624ad2833e68bd08622ea5e91a600",
+    "lib/task-observability.schema.json": "0cd3f1b603335a4cf2087c2856584afdcb95b5eb441d9d08057a8484d6f11d1c",
     "lib/host-profiles.cjs": "75f3beef1eefc050d11c7f1471d478f940858bea2905e55d302298b3c32a250e",
     "lib/project-integration.cjs": "460e89276b10b1c0dd24d67574b405f8a4942c495579fa06cd6a4d74471973a0",
     "lib/mcp-config.cjs": "85a8834af563d5625aaa2da4580f8833c649ac943cce1be49ace71bba42bfc42",
@@ -103,5 +103,5 @@
   "distributionNormalizations": {
     "lib/vendor/jsonc-parser/LICENSE.md": "lf"
   },
-  "distributionRevision": "sha256:ff0abc87db15b450d9dc94c8da1bbdd859221062b157475bafcf50f35c03fe07"
+  "distributionRevision": "sha256:96190eaa46a007e1701b64dea914a5777ac05462f1467b58a989c4c91e251ef1"
 }

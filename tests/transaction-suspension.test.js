@@ -179,4 +179,7 @@ public class OrderService {
   assert.match(result.issues[0].message, /deep.*尚未验证/);
   assert.ok(result.execution.transactionAnalysis.unresolvedEntries >= 1);
   assert.ok(result.execution.transactionAnalysis.limitedEntries >= 1);
+  assert.equal(result.execution.transactionAnalysis.callChainCoverage, "partial");
+  const { formatReport } = require("../lib/reporters");
+  assert.match(formatReport(result, "text"), /B20 调用链部分未验证.*达到扫描预算.*含未解析调用/);
 });

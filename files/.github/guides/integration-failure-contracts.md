@@ -87,6 +87,10 @@ B17 识别 SQL 执行位置、本地常量别名，以及本文件最多四层�
 
 执行回执采用 [execution-evidence.schema.json](../../.wl-skills-bd/schemas/execution-evidence.schema.json)。`bindingId` 匹配当前 binding，`inputs` 包含 adapter 配置、当前契约及 source/config/test refs 的 SHA256；`reports` 指向带 SHA256 的真实 JUnit XML；`scenarios` 把场景ID映射到唯一成功的 `classname#name`。采用行为契约后，其场景会一起要求执行证据。0测试、失败、过期、输入漂移、报告不一致和未批准跳过均保持未验证。
 
+严格模式中，每个场景对应独立的 JUnit 记录，并在 `testRefs` 中绑定该 Java 测试的可核对断言。例如直接比较实际回写状态，或对实际调用断言预期拒绝。同名方法若遮蔽了 JUnit 或 AssertJ 的静态导入，请显式调用框架断言。恒真断言和同一用例被多个场景复用都不能通过。JUnit Jupiter 参数化测试可使用当前 Surefire 报告中不同的执行索引，参数需用于被断言的调用、预期或结果，单独用于失败提示文案不足以证明场景差异。自定义断言和复杂编排暂需补用可直接核对的用例。这里核对已执行用例和断言形态，实际生产状态仍以独立环境验收为准。
+
+静态事务扫描的 `transactionAnalysis.callChainCoverage` 会单独标明调用链覆盖。预算截断或未解析委托仍显示 partial，即使文件扫描完成；已识别的同步 Feign、HTTP 或 MQ 链路仍按 B20 报出。
+
 ### 5.1 将关键链路纳入交付门禁
 
 用 `quality-gate.json.requiredIntegrationBindings` 登记项目要求交付的 binding ID，按 [集成治理示例](../../.wl-skills-bd/integration-governance.example.json) 将质量策略、适配配置与契约分别合并到项目当前文件。选定链路声明 `delivery`、`activation` 和 `guards`，用 `callSites` 绑定真实的 `file`、唯一方法 `method` 和实际 `call`，再用 binding `verification` 提交当前输入的 JUnit 回执。关键外部写还需 `remote-state` 和 `provider-rejection`，分别证明目标状态变化和提供方拒绝后的行为。缺绑定、治理声明、调用或执行证据时，完整 review 会阻断。默认空列表保留旧项目行为。

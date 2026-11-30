@@ -86,7 +86,7 @@ try {
   fs.writeFileSync(path.join(root, "src", "unchecked.md"), "not a backend source file\n");
   json(run("task", "--input", "Redis 缓存缺 TTL", "--target-file", "src", "--run-id", "scope-real"));
   json(run("validate", "src", "--rules", "B13", "--run-id", "scope-real"));
-  assert.ok(json(run("status", "--run-id", "scope-real")).scopeGaps.some((item) => item.path === "src/unchecked.md"));
+  assert.ok(!json(run("status", "--run-id", "scope-real")).scopeGaps.some((item) => item.path === "src/unchecked.md"), "B13 不把未适用 Markdown 当成漏查的 Java 输入");
   fs.appendFileSync(source, "\n// user changed input");
   assert.strictEqual(json(run("status", "--run-id", "actual-cli")).validationStatus, "stale");
 

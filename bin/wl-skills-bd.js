@@ -639,6 +639,30 @@ function commandDb(args) {
     return 0;
   }
 
+  if (subcommand === "snapshot-format") {
+    try {
+      commandPositionals(allArgs, ["--snapshot", "--environment", "--target-id", "--exported-at", "--target", "--output"], ["--json"], 0);
+      const input = option(allArgs, "--snapshot");
+      const result = require("../lib/db-drift").loadReleaseSnapshot(root, input, {
+        environment: option(allArgs, "--environment"), targetId: option(allArgs, "--target-id"), exportedAt: option(allArgs, "--exported-at"),
+      });
+      const output = option(allArgs, "--output");
+      if (!output) printJson(result);
+      else {
+        const destination = resolveWithin(root, output);
+        const source = fs.realpathSync(resolveWithin(root, input));
+        if (destination === resolveWithin(root, input) || fs.existsSync(destination) && fs.realpathSync(destination) === source) {
+          throw new Error("格式化输出须与原始导出路径不同");
+        }
+        writeTextAtomic(destination, `${JSON.stringify(result, null, 2)}\n`);
+      }
+      return 0;
+    } catch (error) {
+      console.error(error.message);
+      return 1;
+    }
+  }
+
   if (subcommand === "drift") {
     const snapshot = option(allArgs, "--snapshot");
     if (!snapshot) {
@@ -734,7 +758,7 @@ function commandDb(args) {
   }
 
   if (subcommand !== "preview") {
-    console.error(`未知 db 子命令：${subcommand}（支持 preview / drift / executed / ledger）`);
+    console.error(`未知 db 子命令：${subcommand}（支持 preview / review / drift / executed / ledger / snapshot-template / snapshot-format）`);
     return 1;
   }
   if (!contractArg || contractArg.startsWith("-")) {
@@ -1157,6 +1181,7 @@ db 示例：
   wl-skills-bd db review wl-contract.json                    # 文档/契约/(可选)快照三方字段对账报告
   wl-skills-bd db review wl-contract.json --snapshot snapshot.json --output reports/db-review.md
   wl-skills-bd db snapshot-template --database mysql --output docs/db-snapshot-guide.md
+  wl-skills-bd db snapshot-format --snapshot export.json --environment sit --target-id <id> --exported-at <ISO> --output snapshot.json
   wl-skills-bd db drift --snapshot db-snapshot.json [--prefix <table-prefix>]
   wl-skills-bd db executed --table <table> --column <column> --ddl-plan-hash <ddl-sha256> --migration-hash <file-sha256> --approval-ref <ref> --source-ref <ref> --executed-at <ISO> --json
   wl-skills-bd db executed --table <table> --column <column> --ddl-plan-hash <ddl-sha256> --migration-hash <file-sha256> --approval-ref <ref> --source-ref <ref> --executed-at <ISO> --plan-hash <ledger-plan-sha256> --confirm
@@ -1307,6 +1332,16 @@ function commandTest(args) {
   return 1;
 }
 
+function taskLocation(args) {
+  const projectRoot = targetRoot(args);
+  const explicitFile = option(args, "--target-file");
+  if (!fs.statSync(projectRoot, { throwIfNoEntry: false })?.isFile()) {
+    return { projectRoot, targets: explicitFile ? [explicitFile] : [] };
+  }
+  if (explicitFile) throw new Error("--target-file 已指定时，请用 --target 指定项目目录");
+  return { projectRoot: process.cwd(), targets: [projectRoot] };
+}
+
 function commandTask(args, persist = true) {
   const runtime = require("../lib/task-runtime");
   const router = require("../lib/task-router");
@@ -1319,13 +1354,16 @@ function commandTask(args, persist = true) {
     else for (const row of router.listTasks()) console.log(`${row.id}: ${row.name}`);
     return 0;
   }
-  let positionals;
-  try { positionals = commandPositionals(args, ["--target", "--type", "--input", "--run-id", "--target-file"], ["--json"]); }
+  let positionals, location;
+  try {
+    positionals = commandPositionals(args, ["--target", "--type", "--input", "--run-id", "--target-file"], ["--json"]);
+    location = taskLocation(args);
+  }
   catch (error) { console.error(error.message); return 1; }
   const type = option(args, "--type");
   const input = option(args, "--input") || positionals.join(" ");
   if (!input && !type) { console.error('task 需要 --input "<任务>"、--type <id> 或 --list'); return 1; }
-  const result = runtime.task(targetRoot(args), input, { type, persist, runId: option(args, "--run-id"), targets: option(args, "--target-file") ? [option(args, "--target-file")] : [] });
+  const result = runtime.task(location.projectRoot, input, { type, persist, runId: option(args, "--run-id"), targets: location.targets });
   if (has(args, "--json")) printJson(result);
   else {
     console.log(runtime.observation.formatDecision(result));

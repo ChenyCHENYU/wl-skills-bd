@@ -2,7 +2,7 @@ name: Publish npm package
 
 on:
   push:
-    tags: ["v0.43.0"]
+    tags: ["v0.43.1"]
   workflow_dispatch:
 
 permissions:

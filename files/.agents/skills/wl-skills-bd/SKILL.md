@@ -17,7 +17,7 @@ description: Java 后端接口开发、字段变更、代码检查与修复、�
 
 多项目工作区先沿目标路径向上找到本包安装清单与项目 AGENTS，切到该项目根再调用工具；不要以聚合工作区根代替 projectRoot，也不要在聚合根安装。不同项目分别保存项目身份，同一用户任务复用 runId。
 
-1. 从后端项目根优先执行版本一致的本地命令 `node node_modules/@agile-team/wl-skills-bd/bin/wl-skills-bd.js task --input "<完整任务>" --target . --json`。本地命令不可用时，使用已连接、同项目同版本的 MCP `wls_be_task`（`mode: "task"`、`input`），结束用同一工具的 `mode: "status"` 和同一 `runId`。Java 工程也可复用已有同版本缓存：`npx --offline --yes --package @agile-team/wl-skills-bd@0.43.0 wl-skills-bd task --input "<完整任务>" --target . --json`。均不可用时，报告“缺少可用执行器，任务尚未执行”。后续命令复用同一执行器与版本，明确报告命令失败、版本漂移或前置条件缺失。
+1. 从后端项目根优先执行版本一致的本地命令 `node node_modules/@agile-team/wl-skills-bd/bin/wl-skills-bd.js task --input "<完整任务>" --target . --json`。本地命令不可用时，使用已连接、同项目同版本的 MCP `wls_be_task`（`mode: "task"`、`input`），结束用同一工具的 `mode: "status"` 和同一 `runId`。Java 工程也可复用已有同版本缓存：`npx --offline --yes --package @agile-team/wl-skills-bd@0.43.1 wl-skills-bd task --input "<完整任务>" --target . --json`。均不可用时，报告“缺少可用执行器，任务尚未执行”。后续命令复用同一执行器与版本，明确报告命令失败、版本漂移或前置条件缺失。
 2. `matched` 或 `baseline` 只代表任务判定，按返回路径读取 canonical Skill 和标准。`ambiguous` 先结合完整用户请求判断：已明确要求的组合步骤可拆成独立 task 并复用 runId；只有影响实现且上下文无法确定的选择才询问。`gap` 明示缺口并保留规则建议，`not-applicable` 表示本包不适用。
 3. task 只生成计划，文件哈希仅证明文件快照；模型对读取或执行的陈述标为“模型声明”。所有代码/配置写入继续使用已有 planHash、确认与回滚链。
 4. 执行 `validate --run-id <runId> --json` 或 MCP `wls_be_validate` 获取真实检查回执；Java/Maven 门和运行验证必须另有实际证据。用 `status --run-id <runId> --json` 核对检查覆盖与新鲜度。静态入口诊断按当前实际宿主选择：ZCode 使用 `doctor-host --host zcode --json`，Codex 使用 `doctor-host --host codex --json`；复用前述同版本执行器，入口存在不代表宿主已经加载。

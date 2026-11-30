@@ -26,7 +26,7 @@
     { "id": "B23", "source": ["02", "19"], "scope": "java", "severity": "warn", "executor": "be-rules", "fix": "suggested", "title": "Service 注入依赖超过 10 个（巨型类信号，建议拆分领域服务）" },
     { "id": "B24", "source": ["11", "28"], "scope": "project-security", "severity": "error", "executor": "be-rules", "fix": "manual", "title": "使用 @PreAuthorize 但未证明方法级授权已启用" },
     { "id": "B25", "source": ["09", "11", "28"], "scope": "java-dto", "severity": "error", "executor": "be-rules", "fix": "manual", "title": "疑似敏感字段进入 Lombok toString" },
-    { "id": "B26", "source": ["02", "06"], "scope": "mybatis-binding", "severity": "error", "executor": "be-rules", "fix": "manual", "title": "Mapper 扫描、泛型契约或 XML namespace 不可发现/不一致" },
+    { "id": "B26", "source": ["02", "06"], "scope": "mybatis-binding", "severity": "error", "executor": "be-rules", "fix": "manual", "title": "Mapper 扫描、泛型契约、XML namespace 或 SQL 列映射不一致" },
     { "id": "B27", "source": ["01", "28"], "scope": "maven-dependency", "severity": "error", "executor": "be-rules", "fix": "manual", "title": "平台 BOM 管理的运行时依赖被子模块私自锁版本" },
     { "id": "B28", "source": ["07", "14", "28"], "scope": "spring-extension-bean", "severity": "error", "executor": "be-rules", "fix": "manual", "title": "平台扩展点出现重复 Bean、直接替换平台语义或缺少容器级回归" },
     { "id": "B29", "source": ["09", "13"], "scope": "java-page-dto", "severity": "error", "executor": "be-rules", "fix": "manual", "title": "分页 DTO 与项目交付 Profile 的默认值或最大页大小不一致" },

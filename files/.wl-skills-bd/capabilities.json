@@ -218,7 +218,7 @@
       },
       {
         "name": "mapper-xml-gen",
-        "description": "生成 MyBatis Mapper 接口 + XML。XML 含 BaseColumns 显式字段、分页 select、动态条件、IN 查询 foreach。 禁止 SELECT 星号、禁止美元符注入、Oracle 分页用 ROWNUM、模糊查询按方言。 读 templates 填空，生成后跑 validate 查 B3/B4。对标 wl-skills-kit/mapper-xml-gen 落地深度。 典型触发：「生成 Mapper」「Mapper XML」「写 SQL」「自定义查询」「分页 SQL」",
+        "description": "生成 MyBatis Mapper 接口 + XML。XML 含 BaseColumns 显式字段、分页 select、动态条件、IN 查询 foreach。 禁止 SELECT 星号、禁止美元符注入、Oracle 分页用 ROWNUM、模糊查询按方言。 读 templates 填空，生成后跑 validate 查 B3/B4/B26，并覆盖实际动态 SQL 分支。 典型触发：「生成 Mapper」「Mapper XML」「写 SQL」「自定义查询」「分页 SQL」",
         "path": "files/.github/skills/core/mapper-xml-gen",
         "installedPath": ".github/skills/core/mapper-xml-gen",
         "status": "implemented",
@@ -548,11 +548,11 @@
       },
       {
         "name": "db",
-        "args": "<preview|review|drift|executed|ledger|snapshot-template> [contract-file] [--target <dir>] [--json] [--snapshot <file>] [--database <type>] [--prefix <table-prefix>] [--output <file>] [--table <table>] [--column <column>] [--ddl-plan-hash <hash>] [--migration-hash <hash>] [--approval-ref <ref>] [--source-ref <ref>] [--executed-at <ISO>] [--expires-at <ISO>] [--by <name>] [--note <text>] [--plan-hash <hash> --confirm] [--allow-production-writes]",
-        "summary": "DDL 预览、字段三方对账、漂移与执行台账",
+        "args": "<preview|review|drift|executed|ledger|snapshot-template|snapshot-format> [contract-file] [--target <dir>] [--json] [--snapshot <file>] [--database <type>] [--environment <name>] [--target-id <id>] [--exported-at <ISO>] [--prefix <table-prefix>] [--output <file>] [--table <table>] [--column <column>] [--ddl-plan-hash <hash>] [--migration-hash <hash>] [--approval-ref <ref>] [--source-ref <ref>] [--executed-at <ISO>] [--expires-at <ISO>] [--by <name>] [--note <text>] [--plan-hash <hash> --confirm] [--allow-production-writes]",
+        "summary": "DDL 预览、结构快照导入、漂移与执行台账",
         "execution": "programmatic",
         "write": "gated",
-        "sideEffects": "不执行 DDL；--output 可写报告；executed 确认后写执行台账"
+        "sideEffects": "不执行 DDL；--output 可写报告或快照；executed 确认后写执行台账"
       },
       {
         "name": "permissions",

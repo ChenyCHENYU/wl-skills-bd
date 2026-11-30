@@ -7,6 +7,7 @@ const path = require("node:path");
 const test = require("node:test");
 const { hashFile } = require("../lib/manifest");
 const { collectExecutionEvidence, parseJUnit, verifyExecutionEvidence } = require("../lib/execution-evidence");
+const { checkScenarioTest, prepareTestSource } = require("../lib/integration-test-evidence");
 const { inspectIntegrationAdapters } = require("../lib/integration-adapter");
 const { runReview } = require("../lib/review");
 const runtime = require("../lib/task-runtime");
@@ -43,6 +44,29 @@ test("执行摘要、报告指纹、场景映射均不能自报通过", t => {
   assert.match(f.verify().errors[0].message, /缺少已执行场景/);
   f.write("result.xml", "<testsuite/>");
   assert.match(f.verify().errors[0].message, /报告指纹/);
+});
+
+test("同一个已执行用例不能在同一份或多份回执中为不同场景背书", t => {
+  const f = fixture(t);
+  const options = { bindingId: "order-in", requiredScenarios: ["unknown-result", "remote-state"] };
+  f.proof.scenarios["remote-state"] = f.proof.scenarios["unknown-result"];
+  assert.match(f.verify(options).errors[0].message, /复用了同一 JUnit 用例/);
+  delete f.proof.scenarios["remote-state"];
+  f.write("proof.json", JSON.stringify(f.proof));
+  f.write("another.json", JSON.stringify({ ...f.proof, scenarios: { "remote-state": f.proof.scenarios["unknown-result"] } }));
+  assert.match(verifyExecutionEvidence(f.root, ["proof.json", "another.json"], options).errors[0].message, /复用了同一 JUnit 用例/);
+});
+
+test("合法 AssertJ 参数化断言只检查比较对象和预期值，比较后的描述不能冒充行为参数", () => {
+  const source = prepareTestSource(`package fixture;
+  import org.junit.jupiter.params.ParameterizedTest;
+  import static org.assertj.core.api.Assertions.assertThat;
+  class StateTest {
+    @ParameterizedTest void matches(String expected) { assertThat(provider.state()).isEqualTo(expected); }
+    @ParameterizedTest void descriptionOnly(String label) { assertThat(provider.state()).isEqualTo("accepted").as(label); }
+  }`);
+  assert.equal(checkScenarioTest([source], "fixture.StateTest#matches(String)[1]"), true);
+  assert.equal(checkScenarioTest([source], "fixture.StateTest#descriptionOnly(String)[1]"), false);
 });
 
 test("零测试、失败、跳过和过期报告不作为已验证", t => {
@@ -83,7 +107,9 @@ test("适配器严格策略真正消费执行证据，旧配置保留静态语�
     bindings: [{ id: "order-in", module: "order", adapterId: "project-adapter", direction: "inbound", contractRef: "contract.json", integrationId: "ORDER_IN",
       sourceRefs: ["Order.java"], testRefs: ["OrderTest.java"], verification: { reportRefs: ["proof.json"], requiredScenarios: ["unknown-result"] } }] };
   f.write("contract.json", JSON.stringify({ integrations: [{ id: "ORDER_IN", direction: "inbound", transport: "http" }] }));
-  f.write("OrderTest.java", "class OrderTest { void unknownResult() {} }");
+  f.write("OrderTest.java", `import org.junit.jupiter.api.Test;
+    import static org.junit.jupiter.api.Assertions.assertEquals;
+    class OrderTest { @Test void unknownResult() { assertEquals(Status.PENDING, order.dispatch().status()); } }`);
   f.write(".wl-skills-bd/integration-adapters.json", JSON.stringify(policy));
   for (const rel of ["contract.json", "OrderTest.java", ".wl-skills-bd/integration-adapters.json"]) f.proof.inputs[rel] = hashFile(path.join(f.root, rel));
   f.write("proof.json", JSON.stringify(f.proof));

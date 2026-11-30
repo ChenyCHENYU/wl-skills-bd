@@ -3,7 +3,7 @@ name: mapper-xml-gen
 description: |
   生成 MyBatis Mapper 接口 + XML。XML 含 BaseColumns 显式字段、分页 select、动态条件、IN 查询 foreach。
   禁止 SELECT 星号、禁止美元符注入、Oracle 分页用 ROWNUM、模糊查询按方言。
-  读 templates 填空，生成后跑 validate 查 B3/B4。对标 wl-skills-kit/mapper-xml-gen 落地深度。
+  读 templates 填空，生成后跑 validate 查 B3/B4/B26，并覆盖实际动态 SQL 分支。
   典型触发：「生成 Mapper」「Mapper XML」「写 SQL」「自定义查询」「分页 SQL」
 metadata:
   status: "✅ 已落地"
@@ -69,6 +69,8 @@ default {Entity} getByCode(String code) {
 ```
 
 > **禁止 SELECT 星号**（validate B3 卡控）。每个字段 `t.COLUMN AS field` 显式映射。
+
+同一 SELECT 展开本 Mapper 的 `<include>` 后，每个结果别名只出现一次。INSERT 目标列按值顺序一一对应，同一列只写一次。B26 报出确定的重复项时，先核对真正的来源字段再修复。变更动态片段时，用实际 MyBatis 对关键空值分支和全量参数生成 `BoundSql`，并对受影响语句做测试库回归。只看 XML 格式或 Mock Mapper 无法覆盖渲染结果。
 
 ### 步骤 3：生成动态查询（分页 select）
 

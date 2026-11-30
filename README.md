@@ -114,6 +114,8 @@ npx @agile-team/wl-skills-bd validate src/main/resources/mapper/OrderMapper.xml 
 npx --no-install wl-skills-bd status --run-id <runId> --json
 ```
 
+从项目内运行 `task`、`route` 或 `explain` 时，也可以直接用 `--target` 指定已有文件。Maven 反应堆内的文件沿已确认的聚合与父 POM 关系判定，独立子工程按自身接入状态处理。
+
 脚本负责可证明安全的机械修改，AI 解释差异与业务语义；权限、租户、SQL 语义和业务算法仍需审阅。单条规则通过只证明这次检查范围，未执行的规则、Java 构建和运行验证会保留未验证状态。
 
 新建接口、加字段或增加业务命令走另一条同样明确的链：**更新契约 → 校验 → 预览生成 → 确认写入 → 前后端对账 → 编译测试 → 运行验收**。详见 [代码生成流程](files/.github/guides/codegen-workflow.md) 与 [业务交付闭环](files/.github/guides/business-closure-playbook.md)。

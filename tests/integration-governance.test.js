@@ -45,9 +45,12 @@ function fixture(t) {
   function source(body) {
     write(sourceRef, `package com.acme;\n/** Shared integration adapter. */\npublic class BridgeService {\nprivate RemoteApi remote;\n/** Submit one material request. */\npublic Object copy(Request request) { ${body} }\n}`);
   }
-  function proof(extraRefs = []) {
-    const scenarios = Object.fromEntries(behavior.scenarios.map(item => [item.id, `BridgeTest#${item.id}`]));
-    const xml = `<testsuite>${behavior.scenarios.map(item => `<testcase classname="BridgeTest" name="${item.id}"/>`).join("")}</testsuite>`;
+  function proof(extraRefs = [], testBody = "assertEquals(expected, provider.state());") {
+    const names = behavior.scenarios.map(item => [item.id, item.id.replace(/-/g, "_")]);
+    const scenarios = Object.fromEntries(names.map(([id, name]) => [id, `com.acme.BridgeTest#${name}`]));
+    write(testRef, `package com.acme; import org.junit.jupiter.api.Test; import static org.junit.jupiter.api.Assertions.*;
+      class BridgeTest { ${names.map(([, name]) => `@Test void ${name}() { ${testBody} }`).join("\n")} }`);
+    const xml = `<testsuite>${names.map(([, name]) => `<testcase classname="com.acme.BridgeTest" name="${name}"/>`).join("")}</testsuite>`;
     write("target/junit.xml", xml);
     const refs = [policyRef, configRef, "contract.json", sourceRef, testRef, decisionRef, ...extraRefs];
     write("target/proof.json", JSON.stringify({ schemaVersion: 1, kind: "test-execution", bindingId: "material-copy", command: "fixture-runner", exitCode: 0,
@@ -55,7 +58,6 @@ function fixture(t) {
       tests: parseJUnit(xml).tests, reports: [{ path: "target/junit.xml", sha256: hashFile(path.join(root, "target/junit.xml")) }], scenarios }));
   }
   write(decisionRef, "Use the shared interface directly; the provider owns routing decisions.");
-  write(testRef, "class BridgeTest { void verifyRemoteState() {} }");
   source("Object result = remote.copy(request); return result;"); save(); proof();
   return { root, config, policy, behavior, sourceRef, decisionRef, source, write, save, proof, inspect: options => inspectIntegrationAdapters(root, options) };
 }
@@ -67,6 +69,17 @@ test("关键同步写复用已有接口即可通过，无需开关、outbox或�
   assert.equal(result.evidenceLevel, "verified-tests");
   assert.equal(result.bindings[0].governance.required, true);
   assert.ok(result.checkedFiles.includes(f.decisionRef));
+});
+
+test("严格集成执行拒绝空断言、重复观测和条件藏起的行为断言", t => {
+  const f = fixture(t);
+  for (const body of ["assertTrue(true);", "assertEquals(provider.state(), provider.state());",
+    "if (false) { assertEquals(expected, provider.state()); }", "assertEquals(expected, expected);"]) {
+    f.proof([], body);
+    const result = f.inspect();
+    assert.equal(result.bindings[0].verification.status, "unverified");
+    assert.ok(result.findings.some(item => item.rule === "MQ_ADAPTER_EXECUTION" && /缺少可核对的测试源码与行为断言/.test(item.message)), body);
+  }
 });
 
 test("分发的采用示例同时满足适配、治理及质量策略契约", t => {

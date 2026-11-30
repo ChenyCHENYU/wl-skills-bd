@@ -88,6 +88,54 @@ test("原执行器真实失败保留 exitCode、问题与同 runId 失败状态"
   assert.equal(status.data.validationStatus, "failed");
 }));
 
+test("整工程公开 execute 的冷缓存和旧回执不污染新鲜度，两个模块的 SQL 问题保留真实失败", async () => fixture(async ({ root, run, execute }) => {
+  const modules = ["wl-produce-pl", "wl-produce-other"];
+  for (const module of modules) {
+    const file = path.join(root, module, "src/main/resources/mapper/ScopeMapper.xml");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `<mapper namespace="anonymous.${module.replaceAll("-", "_")}.ScopeMapper"><select id="query" resultType="string">SELECT * FROM anonymous_scope_table</select></mapper>`);
+  }
+  fs.writeFileSync(path.join(root, "README.md"), "产品说明不属于 B 规则 Java/XML 输入\n");
+  const legacyCache = path.join(root, ".wl-skills-bd/.state/source-index-cache-v1.json");
+  fs.mkdirSync(path.dirname(legacyCache), { recursive: true }); fs.writeFileSync(legacyCache, "legacy cache\n");
+  const cache = path.join(root, require("../lib/source-index").CACHE_FILE);
+  assert.equal(fs.existsSync(cache), false, "此测试必须从真正冷缓存开始");
+  const planned = run("task", "--type", "audit", "--input", "检查后端代码规范", "--target-file", ".", "--run-id", "whole-project");
+  assert.equal(planned.code, 0); assert.equal(planned.data.decision.action.mode, "inspect");
+  const result = execute({ runId: "whole-project", executorId: "validate", parameters: { targets: ["."] } });
+  assert.equal(result.data.ok, true, result.stderr);
+  assert.equal(result.data.result.execution.exitCode, 1);
+  const actual = JSON.parse(result.data.result.execution.stdout), status = run("status", "--run-id", "whole-project").data;
+  assert.equal(fs.existsSync(cache), true, "实际 B31 执行创建自己的缓存");
+  assert.equal(actual.receipt.changedDuringCheck, false);
+  assert.equal(status.stale, false); assert.equal(status.planStale, false); assert.equal(status.validationStatus, "failed");
+  assert.deepEqual(status.scopeGaps, [], "Markdown、适配配置和缓存不能变成假漏查范围");
+  for (const module of modules) {
+    const file = `${module}/src/main/resources/mapper/ScopeMapper.xml`;
+    assert.ok(actual.issues.some(issue => issue.rule === "B3" && issue.file === file), file);
+    assert.ok(actual.receipt.checkedFiles.some(item => item.path === file), file);
+  }
+  const missed = "src/NotPreviouslyChecked.java"; fs.writeFileSync(path.join(root, missed), "public class NotPreviouslyChecked {}\n");
+  const changed = run("status", "--run-id", "whole-project").data;
+  assert.equal(changed.stale, true); assert.ok(changed.scopeGaps.some(item => item.path === missed), "新的可执行源不能被范围过滤掩盖");
+}));
+
+test("规则子集只要求其实际输入类型，但真实漏查 Java 仍暴露 scopeGap", async () => fixture(async ({ root, run }) => {
+  fs.writeFileSync(path.join(root, "src/application.yml"), "unrelated: true\n");
+  fs.writeFileSync(path.join(root, "src/UnrelatedMapper.xml"), '<mapper namespace="anonymous.UnrelatedMapper"/>');
+  const planned = run("task", "--input", "只检查 Java Service 职责注释", "--target-file", ".", "--run-id", "subset-scope");
+  assert.equal(planned.code, 0); assert.deepEqual(planned.data.rules, ["B12"]);
+  run("validate", "src/GoodService.java", "--rules", "B12", "--run-id", "subset-scope");
+  const status = run("status", "--run-id", "subset-scope").data;
+  assert.equal(status.stale, false);
+  assert.ok(status.scopeGaps.some(item => item.path === "src/CacheService.java"));
+  assert.ok(!status.scopeGaps.some(item => /\.(?:xml|ya?ml|md)$/.test(item.path)), "B12 的 Java 检查不假装要覆盖 XML/YAML/Markdown");
+  fs.writeFileSync(path.join(root, "README.md"), "明确要求核对的文件\n");
+  run("task", "--input", "只检查 Java Service 职责注释", "--target-file", "README.md", "--run-id", "explicit-unsupported");
+  run("validate", "src/GoodService.java", "--rules", "B12", "--run-id", "explicit-unsupported");
+  assert.ok(run("status", "--run-id", "explicit-unsupported").data.scopeGaps.some(item => item.path === "README.md"), "显式文件即使不是目录扫描输入也不能被过滤成通过");
+}));
+
 test("Schema、计划目标与未知执行器拒绝不写入项目", async () => fixture(async ({ root, run, execute }) => {
   assert.equal(run("task", "--input", "检查 Java Service 注释", "--target-file", "src/GoodService.java", "--run-id", "refused-invoke").code, 0);
   const before = snapshot(root);

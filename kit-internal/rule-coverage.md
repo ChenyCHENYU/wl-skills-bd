@@ -26,6 +26,7 @@
 | standards/05/10 | 写用例缺事务边界 | regex B5 | error | 是 |
 | standards/05/14 | 标准 Spring 直接组件多个显式构造器，无默认或构造注入入口 | regex B34 + 有界成员解析 | error/manual | 是 |
 | standards/06 | 可执行 SQL 使用 `SELECT *` | regex B3 | error | 是 |
+| standards/06 | 单层 SELECT 明确别名或 INSERT 明确目标列重复，或 Mapper XML 解析及展开不完整 | B26 XML 解析及 SQL 词法 regex；增量执行文件内检查，跨文件资源发现保留未验证；动态分支走真实 MyBatis | error/manual | 是 |
 | standards/06/11 | MyBatis 未登记文本替换 | regex B4 | error | 是 |
 | standards/06/11 | SQL 缺租户谓词或验证过的统一拦截器 | regex B7 | error | 是 |
 | standards/15/19 | 方法超过 80 行 | regex B10 / J3 | error | 是 |

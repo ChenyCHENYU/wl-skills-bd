@@ -7,10 +7,11 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { discoverChanges, inspectChangeReadiness, EVIDENCE } = require("../lib/change-readiness");
 const { hashFile } = require("../lib/manifest");
+const { jar, mavenConsole } = require("./fixtures/change-readiness-evidence");
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "bd-closure-review-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const write = (rel, value) => { const p = path.join(root, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, typeof value === "string" ? value : JSON.stringify(value)); };
+  const write = (rel, value) => { const p = path.join(root, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, typeof value === "string" || Buffer.isBuffer(value) ? value : JSON.stringify(value)); };
   const git = (...args) => { const r = spawnSync("git", args, { cwd: root, encoding: "utf8" }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
   const commit = () => { git("add", "."); git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "fixture"); };
   git("init", "-q"); write("README.md", "Isolated source/evidence fixture"); commit();
@@ -21,14 +22,16 @@ const dependency = (version, type = "jar") => `<dependency><groupId>demo</groupI
 function artifactEvidence(f, coordinate = "demo:platform:2.0", type = "pom") {
   const [group, artifact, version] = coordinate.split(":");
   const downloaded = `${group.replace(/\./g, "/")}/${artifact}/${version}/${artifact}-${version}.${type}`;
-  const artifactRef = `target/${artifact}.${type}`;
-  f.write(artifactRef, type === "pom" ? pom(artifact) : "PK fixture binary");
-  f.write("target/console.log", `Downloaded from fixture: https://repo.invalid/${downloaded}\nBUILD SUCCESS\n`);
-  f.write("target/result.xml", '<testsuite><testcase classname="FixtureTest" name="verify"/></testsuite>');
+  const artifactRef = `target/isolated-repo/${downloaded}`;
+  f.write(artifactRef, type === "pom" ? `<project><groupId>${group}</groupId><artifactId>${artifact}</artifactId><version>${version}</version></project>` : jar);
+  f.write("target/console.log", mavenConsole("demo", "service", downloaded));
+  const report = "target/surefire-reports/result.xml";
+  f.write(report, '<testsuite><testcase classname="FixtureTest" name="verify"/></testsuite>');
   const inputs = { "pom.xml": f.hash("pom.xml") };
   f.write("target/execution.json", { schemaVersion: 1, kind: "test-execution", bindingId: "change-readiness", executedAt: new Date().toISOString(), command: "mvn verify", argv: ["verify", "-Dmaven.repo.local=target/isolated-repo"], exitCode: 0, inputs,
-    tests: { total: 1, failures: 0, errors: 0, skipped: 0 }, reports: [{ path: "target/result.xml", sha256: f.hash("target/result.xml") }], scenarios: { "dependency-clean-build": "FixtureTest#verify" }, artifacts: { console: { path: "target/console.log", sha256: f.hash("target/console.log") } } });
+    tests: { total: 1, failures: 0, errors: 0, skipped: 0 }, reports: [{ path: report, sha256: f.hash(report) }], scenarios: { "dependency-clean-build": "FixtureTest#verify" }, artifacts: { console: { path: "target/console.log", sha256: f.hash("target/console.log") } } });
   f.write(EVIDENCE, { schemaVersion: 1, inputs, "dependency-clean-build": { consumerPomRef: "pom.xml", executionRef: "target/execution.json", requiredArtifacts: [{ coordinate, type, path: artifactRef, sha256: f.hash(artifactRef) }] } });
+  return artifactRef;
 }
 
 test("普通方法实现、注释不强迫新增Spring启动证据；构造器/注入变化仍要求", t => {
@@ -64,10 +67,10 @@ test("BOM和dependencyManagement版本变化不能当不受影响，正确POM制
   f.write("pom.xml", pom("service", managed("1.0"))); f.commit();
   f.write("pom.xml", pom("service", managed("2.0")));
   assert.equal(inspectChangeReadiness(f.root).ok, false);
-  artifactEvidence(f);
+  const artifactRef = artifactEvidence(f);
   const verified = inspectChangeReadiness(f.root);
   assert.equal(verified.state, "evidence-consistent", JSON.stringify(verified.findings));
-  f.write("target/platform.pom", "changed cached artifact");
+  f.write(artifactRef, "changed cached artifact");
   assert.equal(inspectChangeReadiness(f.root).ok, false);
 });
 test("父POM变化沿用同一制品证据，不新增第二种登记；未知属性版本保持未验证", t => {
