@@ -6,12 +6,64 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { inspectRuntimeLog } = require("../lib/runtime-log");
+const { findDiagnostics } = require("../lib/troubleshoot");
 function fixture(t, content) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bd-runtime-log-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, "logs"));fs.writeFileSync(path.join(root, "logs/app.log"), content);
   return root;
 }
+test("入站、投递和续传故障同时覆盖日志与关键字入口，保留真实错误，不误报成功回执和零计数", t => {
+  const normal = [
+    "[MQ-CONFIRM] broker 已确认收到, sendLogId=secret",
+    "[MQ-CONFIRM] 发送日志状态更新失败（不影响发送）",
+    "[MQ-RECV] 已处理 10 条消息（第 2 次尝试）",
+    "入站事件时间水位已建立，起点=2026-01-01",
+    "未发生入站位点推进并发冲突，消息已丢弃数=0",
+    "outbox failed=0; outbox dead-letter count=0; broker nack=0",
+    "consumer=demo failed=0; listener_failures=0",
+    "更新未命中，已由其他操作人删除",
+  ];
+  const errors = [
+    ["[MQ-CONFIRM] broker nack（无关联日志行）", "MESSAGE_DELIVERY"],
+    ["[MQ-CONFIRM] broker 拒收(nack), sendLogId=secret", "MESSAGE_DELIVERY"],
+    ["[MQ-RETURN] 消息无法路由到任何队列", "MESSAGE_DELIVERY"],
+    ["[MQ-RECV] demo 重试次数耗尽（5/5），消息已丢弃", "MESSAGE_DELIVERY"],
+    ["[MQ-RECV] queue 第 1 次处理失败: secret", "MESSAGE_CONSUMPTION"],
+    ["入站单轮执行失败，consumer=secret", "MESSAGE_CONSUMPTION"],
+    ["实绩更新未命中，consumer=secret", "MESSAGE_CONSUMPTION"],
+    ["入站位点推进并发冲突: secret", "SYNC_CURSOR"],
+    ["入站事件时间水位初始化冲突", "SYNC_CURSOR"],
+    ["入站确定性行失败，跳过并推进水位，consumer=secret", "SYNC_CURSOR"],
+    ["outbox failed=0; consumer failed=2", "MESSAGE_CONSUMPTION"],
+    ["consumer failed=0; outbox delivery failed", "MESSAGE_DELIVERY"],
+  ];
+  for (const line of normal) assert.deepEqual(findDiagnostics(line), [], line);
+  for (const [line, id] of errors) assert.ok(findDiagnostics(line).some(d => d.id === id), line);
+  const root = fixture(t, normal.concat(errors.map(([line]) => line)).join("\n"));
+  const report = inspectRuntimeLog(root, "logs/app.log");
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.findings.map(item => [item.line, item.id]), errors.map(([, id], i) => [normal.length + i + 1, id]));
+  assert.ok(!JSON.stringify(report).includes("secret"));
+});
+
+test("消费失败、锁连续被占用和死信回放上限仅输出脱敏证据，成功回放未误报", t => {
+  const root = fixture(t, [
+    "入站Inbox处理失败（已隔离，不阻塞后续），consumer=demo，inboxId=secret",
+    "入站Inbox处理遇到非预期异常（已隔离），consumer=demo",
+    "入站锁连续4轮被占用，consumer=demo",
+    "死信启动回放达到批次上限，剩余死信留待下次启动回放",
+    "死信启动回放完成，共复位待重放消息revived=4条",
+    "未发现消费者死锁，Inbox处理失败数=0",
+    "入站锁连续0轮被占用",
+  ].join("\n"));
+  const result = inspectRuntimeLog(root, "logs/app.log");
+  assert.deepEqual(result.findings.map(item => [item.line, item.id]), [
+    [1, "MESSAGE_CONSUMPTION"], [2, "MESSAGE_CONSUMPTION"], [3, "CONSUMER_LOCK_WAIT"], [4, "MESSAGE_DELIVERY"],
+  ]);
+  assert.ok(!JSON.stringify(result).includes("secret"));
+  assert.ok(result.findings.every(item => !item.autoFix));
+});
 test("explicit log inspection classifies serious signals with exact evidence while never returning secret-bearing log text", t => {
   const root = fixture(t, ["java.lang.OutOfMemoryError: Java heap space token=DO_NOT_RETURN_TOKEN", "java.lang.StackOverflowError", "Application run failed", "CrashLoopBackOff", "ORA-00001 constraint failed", "ListenerExecutionFailedException", "message discarded", "Thread starvation or clock leap detected"].join("\n"));
   const before = fs.readFileSync(path.join(root,"logs/app.log"));
@@ -57,4 +109,26 @@ test("runtime log requests route to bounded diagnosis while frontend work and au
   const router=require("../lib/task-router");
   for(const input of ["巡检后端日志，重点关注OOM和消息消费失败","排查服务日志中的异常重启"]){const result=router.classifyTask(input,undefined,{backendProject:true});assert.equal(result.task.id,"fix-bug");assert.ok(result.reasons.includes("backend-runtime-log-investigation"));assert.ok(result.task.tools.includes("troubleshoot"));}
   assert.equal(router.classifyTask("创建Vue页面控制台日志",undefined,{backendProject:true}).status,"not-applicable");assert.ok(!router.classifyTask("设计审计日志表",undefined,{backendProject:true}).reasons.includes("backend-runtime-log-investigation"));
+});
+
+test("中文运行信号分组准确，显式否定与零计数不会掩盖同一行后续故障", t => {
+  const normal = [
+    "INFO 未发生消息丢失，最近没有慢查询", "INFO 无消息消费失败，服务异常重启次数=0",
+    "INFO 本周期数据库报错数：0，未发现数据库死锁", "INFO 未检测到内存溢出，未出现堆栈溢出",
+    "INFO 无服务崩溃，性能异常为 0 次", "INFO 消息消费失败数 0；预防内存溢出",
+  ];
+  const root = fixture(t, normal.join("\n"));
+  assert.equal(inspectRuntimeLog(root, "logs/app.log").summary.signals, 0);
+  const incidents = [
+    "未发生消息丢失；连接池内存溢出", "堆栈溢出", "服务崩溃", "服务异常重启次数=2",
+    "数据库报错数=0，数据库死锁", "无消息消费失败；消息消费失败数 10", "消息丢失", "性能异常",
+  ];
+  fs.writeFileSync(path.join(root, "logs/app.log"), incidents.join("\n"));
+  const result = inspectRuntimeLog(root, "logs/app.log");
+  assert.equal(result.summary.errors, 7);
+  assert.equal(result.summary.warnings, 1);
+  assert.deepEqual(result.findings.map(item => item.id), [
+    "JVM_MEMORY", "JVM_STACK", "SERVICE_CRASH", "ABNORMAL_RESTART",
+    "DATABASE_FAILURE", "MESSAGE_CONSUMPTION", "MESSAGE_DELIVERY", "PERFORMANCE_SIGNAL",
+  ]);
 });

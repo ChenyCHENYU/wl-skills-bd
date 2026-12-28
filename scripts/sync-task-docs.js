@@ -18,7 +18,7 @@ function taskTable(tasks = TASK_TYPES) {
     const checks = [...task.rules, ...task.javaGates].join("/") || "见 task 回执 requiredChecks";
     lines.push(`| ${[task.id, task.name, task.mode, task.triggers.slice(0, 3).join("/"), checks, task.tools.join("/")].map(cell).join(" | ")} |`);
   }
-  lines.push("", "表格表示判定与计划，具体范围、资产缺口、待补输入和实际验证状态以 task/status 回执为准。反向业务文档抽取目前只有骨架指导，缺少语义执行器时明确报告 gap。", END);
+  lines.push("", "表格表示判定与计划，具体范围、资产缺口、待补输入和实际验证状态以 task/status 回执为准。反向业务文档抽取支持按当前模块定位 Java 和 Mapper XML 行号，缺少模块信息时提示 needs-context。已定位来源后，业务语义仍列为待核验。", END);
   return lines.join("\n");
 }
 

@@ -897,6 +897,68 @@ public class EquivalentLiteralController {
 
 console.log("✅ B30 路由词法边界：字符串/注释、命名与数组、括号与多行注解、真实/伪冲突通过");
 
+const jsonPost = "@PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)";
+const formPost = `@PostMapping(
+    consumes = {MediaType.MULTIPART_FORM_DATA_VALUE, /* also */ MediaType.APPLICATION_FORM_URLENCODED_VALUE}
+  )`;
+for (const [scenario, mapping, expected, classCondition = "", left = jsonPost, imported = true] of [
+  ["JSON 与表单", formPost, 0],
+  ["多值全互斥", formPost, 0, "", '@PostMapping(consumes={"application/json","text/plain"})'],
+  ["同类型不同大小写", '@PostMapping(consumes="Application/JSON")', 1],
+  ["多值部分相交", '@PostMapping(consumes={"text/plain","multipart/form-data"})', 1, "", formPost],
+  ["通配", '@PostMapping(consumes="text/*")', 1],
+  ["否定", '@PostMapping(consumes="!application/json")', 1],
+  ["未指定", "@PostMapping", 1],
+  ["外部常量", "@PostMapping(consumes = Company.FORM)", 1],
+  ["非 Spring 同名常量", formPost, 1, "", jsonPost, false],
+  ["表达式", '@PostMapping(consumes="text/" + TYPE)', 1],
+  ["数组部分不可知", '@PostMapping(consumes={"text/plain", TYPE})', 1],
+  ["额外 Content-Type", '@PostMapping(consumes="text/plain", headers="Content-Type=application/json")', 1],
+  ["继承类级", formPost, 0, ', consumes="application/json"', "@PostMapping"],
+  ["类级同型", "@PostMapping", 1, ', consumes="application/json"'],
+  ["方法覆盖类级", formPost, 0, ', consumes="application/json"'],
+  ["方法未知不可回退", "@PostMapping(consumes=TYPE)", 1, ', consumes="text/plain"'],
+  ["任意方法交集", '@RequestMapping(consumes="application/json")', 1],
+  ["任意方法互斥", '@RequestMapping(consumes="text/plain")', 0],
+]) {
+  withFixture({
+    "src/main/java/demo/BodyController.java": `package demo;
+${imported ? "import org.springframework.http.MediaType;" : "import demo.MediaType;"}
+@RequestMapping(path = "/body"${classCondition})
+public class BodyController {
+  ${left}
+  public void first() {}
+  ${mapping}
+  public void second() {}
+}`,
+  }, root => {
+    const result = runBeRules(root, { rules: ["B30"] });
+    assert.strictEqual(count(result, "B30"), expected, scenario);
+    assert.deepStrictEqual(result.endpoints.map(item => item.path), ["/body", "/body"], scenario);
+    assert(result.endpoints.every(item => !Object.hasOwn(item, "consumes")), "端点清单保持既有结构");
+  });
+}
+
+withFixture({
+  "src/main/java/demo/BodyController.java": `package demo;
+@RequestMapping("/body")
+public class BodyController {
+  @PutMapping(path="/{id}", consumes="application/json")
+  public void json() {}
+  @PutMapping(consumes="text/plain", path="/{id}")
+  public void text() {}
+  @PutMapping(path="/{id}", consumes={"text/plain","multipart/form-data"})
+  public void overlap() {}
+  @PutMapping(path="/{id}", consumes="multipart/form-data")
+  public void last() {}
+}`,
+}, root => {
+  const clashes = runBeRules(root, { rules: ["B30"] }).issues.filter(issue => issue.rule === "B30");
+  assert.strictEqual(clashes.length, 2);
+  assert(clashes[0].message.includes("#text"));
+  assert(clashes[1].message.includes("#overlap"));
+});
+
 withFixture({
   "src/main/java/demo/dto/response/MpsPlanReceiveResultVO.java": `package demo.dto.response;
 import lombok.AllArgsConstructor;

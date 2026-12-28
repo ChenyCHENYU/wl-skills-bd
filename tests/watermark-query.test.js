@@ -7,6 +7,46 @@ const path = require("node:path");
 const { cursorQueryRisks } = require("../lib/watermark-query");
 const {runBeRules} = require("../lib/be-rules");
 const xml = sql => `<mapper><select id="scan">${sql}</select></mapper>`;
+test("时间列改成日期转换表达式后仍能定位原始谓词，已配对的复合续页不告警", () => {
+  const before = "insert_time";
+  const after = "STR_TO_DATE(ins_date, '%Y-%m-%d %H:%i:%s')";
+  const query = (clock, column, where, order) => xml([
+    "SELECT id, " + clock + " AS eventTime FROM event WHERE source_id &gt; #{startId}",
+    "AND (" + (where || clock + " &gt;= #{afterTime}") + ")",
+    'AND process_code IN <foreach collection="processes" item="p" open="(" separator="," close=")">#{p}</foreach>',
+    "ORDER BY " + (order || column + ", id") + " LIMIT #{limit}",
+  ].join("\n"));
+  for (const [clock, column] of [[before, before], [after, "ins_date"]]) {
+    const source = query(clock, column);
+    const hits = cursorQueryRisks(source);
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].index, source.indexOf(column, source.indexOf("AND (")));
+    assert.match(hits[0].message, /达到批量上限/);
+    const fixed = clock + " &gt; #{afterTime} OR (" + clock + " = #{afterTime} AND id &gt; #{afterId})";
+    assert.deepEqual(cursorQueryRisks(query(clock, column, fixed)), []);
+    assert.deepEqual(cursorQueryRisks(query(clock, column, fixed.replaceAll("#{afterTime}", "#{ afterTime }").replace("#{afterId}", "#{afterId, jdbcType=BIGINT}"))), []);
+    assert.deepEqual(cursorQueryRisks(query(clock, column, fixed.replace("id &gt;", "id &lt;"), clock + ", id DESC")), []);
+    for (const broken of [
+      query(clock, column, fixed.replace("&gt;", "&gt;=")),
+      query(clock, column, fixed.replace("= #{afterTime}", "= #{otherTime}")),
+      query(clock, column, fixed.replace("#{afterId}", "#{afterTime}")),
+      query(clock, column, fixed.replace("id &gt;", column + " &gt;"), column + ", " + column),
+      query(clock, column, fixed, column + ", other_id"),
+      query(clock, column, fixed, column + ", id DESC"),
+    ]) assert.equal(cursorQueryRisks(broken).length, 1);
+  }
+});
+
+test("整批恰好同一秒时，去重不能保证到达下一秒，重启时必须延续批尾的完整键", () => {
+  const rows = Array.from({ length: 100 }, (_, i) => ({ time: 1, id: i + 1 }));
+  rows.push({ time: 2, id: 1 });
+  const first = rows.slice(0, 100);
+  const cursor = JSON.parse(JSON.stringify(first.at(-1)));
+  const replay = rows.filter(row => row.time >= cursor.time).slice(0, 100);
+  assert.deepEqual(replay, first);
+  const continued = rows.filter(row => row.time > cursor.time || (row.time === cursor.time && row.id > cursor.id));
+  assert.deepEqual(continued, [{ time: 2, id: 1 }]);
+});
 test("single time cursor and finite batch warns for inclusive repeated pages and strict skipped peers",()=>{
   for(const comparison of [">=",">","&gt;="]){const result=cursorQueryRisks(xml(`SELECT id, insert_time FROM event WHERE insert_time ${comparison} #{afterTime} ORDER BY insert_time,id LIMIT #{batchSize}`));assert.equal(result.length,1);assert.match(result[0].message,/不自动改比较符/);}
 });

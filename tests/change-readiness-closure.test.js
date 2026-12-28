@@ -49,6 +49,38 @@ test("隐式public接口方法变化不能漏掉同release变更", t => {
   f.write(ref, "package demo.api; public interface Contract { String id(); String prodTaskNo(); }");
   assert.ok(inspectChangeReadiness(f.root).findings.some(finding => finding.rule === "CHANGE_API_RELEASE_VERSION"));
 });
+test("按模块的 Maven 坐标识别公共契约，目录名和 package 结构不应漏掉 API 或误伤普通工程", t => {
+  const f = fixture(t), ref = "library/src/main/java/demo/payload/Order.java";
+  f.write("library/pom.xml", pom("demo-api"));
+  f.write(ref, "package demo.payload; public class Order { public String getId(){ return id; } }");
+  f.commit();
+  f.write(ref, "package demo.payload; public class Order { public String getId(){ return id; } public String getProdTaskNo(){ return number; } }");
+  const result = inspectChangeReadiness(f.root);
+  assert.ok(result.findings.some(item => item.rule === "CHANGE_API_RELEASE_VERSION"));
+  assert.ok(result.checks.some(item => item.id === "dependency-clean-build"));
+  f.write("library/pom.xml", pom("ordinary-service"));
+  f.write("library/src/main/java/demo/dto/Message.java", "public class Message { private String name; }");
+  f.write("gradle/src/main/java/demo/api/Contract.java", "public interface Contract { int amount(); }");
+  assert.equal(inspectChangeReadiness(f.root).state, "not-affected");
+});
+
+test("迁移按可执行语句识别，忽略 SQL 注释和普通字符串，识别可执行注释、语句间注释与重命名", t => {
+  const f = fixture(t);
+  const migration = "db/schema.sql";
+  for (const sql of [
+    "/*!80000 ALTER TABLE orders ADD COLUMN product_id BIGINT */;",
+    "ALTER/**/TABLE orders ADD COLUMN product_id BIGINT;",
+    "RENAME TABLE orders TO orders_v2;",
+    "TRUNCATE TABLE orders;",
+  ]) {
+    f.write(migration, sql);
+    const result = inspectChangeReadiness(f.root);
+    assert.ok(result.checks.some(item => item.id === "environment-ddl"), sql);
+  }
+  f.write(migration, "SELECT 'ALTER TABLE items ADD product_id INT'; -- DROP TABLE items");
+  assert.equal(inspectChangeReadiness(f.root).state, "not-affected");
+});
+
 test("装配注解字符串中的空格具有含义，不能当排版忽略", t => {
   const f = fixture(t), ref = "src/main/java/demo/Bean.java";
   f.write(ref, 'import org.springframework.stereotype.Service; @Service("bean one") public class Bean {}'); f.commit();

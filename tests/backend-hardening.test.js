@@ -233,4 +233,7 @@ test("同一Catalog的模块继承项目软删口径，模块覆盖不丢失其�
   const result = runBeRules(root, { rules: ["B17"] });
   assert.match(result.issues.find(item => item.file.startsWith("first/")).message, /DELETE_FLAG=4/);
   assert.match(result.issues.find(item => item.file.startsWith("second/")).message, /DELETE_FLAG=9/);
+  const scoped = runBeRules(root, { rules: ["B17"], scanRel: "second/src/main/java/OrderService.java" });
+  assert.deepEqual(scoped.issues.filter(item => item.rule === "B17"), result.issues.filter(item => item.file.startsWith("second/")));
+  assert.deepEqual(runBeRules(root, { rules: ["B17"], scanRel: "." }).issues, result.issues);
 });

@@ -33,9 +33,15 @@ function withExecutionReceipt(result, tool) {
   // A completed scan can return partial coverage with ok=false. Its invocation
   // returned normally; the separate validation receipt still shows the gap.
   const completedPartial = payload.status === "partial" && payload.receipt?.kind === "tool-finished" && payload.receipt.executionStatus === "completed";
-  const mcpOutcome = normalized.isError || (payload.ok === false && !completedPartial) ? "failed" : payload.mode === "preview" && payload.ok === true ? "preview" : "returned";
+  const completedObservation = tool === "wls_be_troubleshoot" && ["runtime-log-observation", "write-readback-observation"].includes(payload.kind) && payload.scanCompleted === true;
+  const mcpOutcome = normalized.isError || (payload.ok === false && !completedPartial && !completedObservation) ? "failed" : payload.mode === "preview" && payload.ok === true ? "preview" : "returned";
   const summary = observation.formatExecutionReceipt(record, { tool, packageName: pkg.name, packageVersion: pkg.version, mcpOutcome });
-  return { ...normalized, text: `${summary}${unavailable}\n\n${normalized.text || ""}` };
+  // formatDecision / formatStatus may already start with the same receipt.
+  // Keep the transport header and the original body exactly once.
+  const headline = record.notice?.summary;
+  const body = normalized.text || "";
+  const repeated = headline && body.startsWith(headline) && summary.endsWith(headline);
+  return { ...normalized, text: repeated ? summary + unavailable + body.slice(headline.length) : `${summary}${unavailable}\n\n${body}` };
 }
 
 module.exports = { blockedResult, completedResult, previewResult, toolResult, withExecutionReceipt };

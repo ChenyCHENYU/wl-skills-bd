@@ -89,6 +89,29 @@ test("JUnit 按实际用例计数，忽略日志里的伪标签并拒绝损坏XM
   for (const xml of ['<!DOCTYPE testsuite [<!ENTITY x SYSTEM "file:///secret">]><testsuite/>', '<testsuite><testcase name="x"></testsuite>', '<testsuite/><testsuite/>', '<testsuite><testcase/></testsuite>', '<testsuite a="1" a="2"/>', '<testsuite><!BROKEN></testsuite>']) assert.throws(() => parseJUnit(xml));
 });
 
+test("JUnit 失败后重跑通过和非用例节点内的记录均不能作为稳定成功证据", t => {
+  for (const tag of ["flakyFailure", "flakyError", "rerunFailure", "rerunError"]) {
+    const f = fixture(t, `<testsuite><testcase classname="OrderTest" name="unknownResult"><${tag}/></testcase></testsuite>`);
+    assert.equal(f.verify().status, "unverified", tag);
+  }
+  assert.throws(() => parseJUnit('<testsuite><system-out><testcase name="log"/></system-out></testsuite>'));
+});
+
+test("跨服务测试断言不可用同一结果的别名、重复调用或被改写的结果为自己背书", () => {
+  const check = body => checkScenarioTest([prepareTestSource(`import org.junit.jupiter.api.Test;
+    import static org.junit.jupiter.api.Assertions.*;
+    import static org.assertj.core.api.Assertions.assertThat;
+    class OrderTest { @Test void verify() { ${body} } }`)], "OrderTest#verify");
+  for (const body of [
+    "State result = provider.state(); State mirror = result; assertEquals(result, mirror);",
+    "State result = provider.state(); assertThat(result).isEqualTo(result);",
+    "assertThat(provider.state()).isEqualTo(provider.state());",
+    "State result = provider.state(); if (retry) { result = expected; } assertEquals(expected, result);",
+  ]) assert.equal(check(body), false, body);
+  assert.equal(check("State result = provider.state(); State mirror = result; assertEquals(expected, mirror);"), true);
+  assert.equal(check("State before = provider.state(); provider.post(); State after = provider.state(); assertNotEquals(before, after);"), true);
+});
+
 test("路径越界、重复报告、证据缺失保持未验证", t => {
   const f = fixture(t);
   f.proof.reports[0].path = "../outside.xml";

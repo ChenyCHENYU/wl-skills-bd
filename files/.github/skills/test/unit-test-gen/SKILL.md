@@ -24,7 +24,7 @@ metadata:
 ## 流程
 
 1. 读取公共方法、契约和业务校验，不测试私有实现；
-2. Service 用 Mockito 隔离直接依赖，覆盖成功、业务异常、租户和乐观锁；
+2. Service 用 Mockito 隔离直接依赖，覆盖成功、业务异常、租户和乐观锁。标准更新与声明 `expectedRevision` 的单条命令需覆盖原版本重放和影响行数为零。带业务唯一键的标准更新在数据库集成测试补齐零行冲突。隔离环境并发提交相同版本只允许一次生效，模拟丢响应后仍以原版本重放，再核对主键、版本和业务数据。
 3. Controller 用 `@WebMvcTest`/MockMvc 覆盖权限、Bean Validation、路径和响应包装；
 4. 方言相关 Mapper 使用对应数据库的集成测试；
 5. 执行 `mvn verify -Pwl-quality`，以 JaCoCo 实测补齐分支；

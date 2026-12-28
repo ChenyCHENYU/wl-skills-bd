@@ -15,16 +15,16 @@ function loadExample(file) {
   return loaded;
 }
 
-// ─── 1. 无 customOperations：只有 smoke ───
+// ─── 1. 标准 CRUD 含提交版本重放、更新零行 ───
 {
   const loaded = loadExample("feature-category.contract.json");
   const count = testCodegen.countScenarios(loaded.contract);
-  assert.strictEqual(count, 1, "无 customOperations 只有 save smoke");
+  assert.strictEqual(count, 3, "新增、提交版本重放、更新零行");
   const section = testCodegen.buildCustomTestsSection(loaded.contract, loaded.profile);
   assert.match(section, /无 customOperations/);
 }
 
-console.log("✅ test-codegen：无 customOperations 时只给 smoke + 引导");
+console.log("✅ test-codegen：标准 CRUD 覆盖新增与版本冲突");
 
 // ─── 2. 有 customOperations：正常路径 + 前置拒绝 + 原子 batch ───
 {
@@ -54,6 +54,13 @@ console.log("✅ test-codegen：无 customOperations 时只给 smoke + 引导");
   const scenarios = JSON.parse(cli.stdout);
   assert.deepStrictEqual(scenarios, testCodegen.listServiceTestScenarios(relative, { projectRoot: ROOT }));
   assert.strictEqual(scenarios.operations.flatMap((operation) => operation.scenarios).length, 6);
+  assert.strictEqual(scenarios.scenarioCount, 9);
+  assert.strictEqual(scenarios.standard.length, 3);
+  const secured = structuredClone(ops[0]);
+  secured.requestFields = [{ name: "expectedRevision", javaType: "Integer", required: true, comment: "编辑版本" }];
+  const cases = testCodegen.buildTestScenarios(secured, loaded.contract);
+  assert.deepStrictEqual(cases.map(c => c.kind), ["success", "revision-replay", "revision-conflict", "precondition-reject"]);
+  assert.ok(cases.every(c => c.lines.some(line => line.includes("request.setExpectedRevision(0)"))));
 }
 
 console.log("✅ test-codegen：customOperations 正常路径/前置拒绝/原子 batch 场景矩阵正确");
@@ -62,7 +69,9 @@ console.log("✅ test-codegen：customOperations 正常路径/前置拒绝/原�
 {
   const result = testCodegen.generateServiceTest(path.join(examplesDir, "sale-order-master.contract.json"), { projectRoot: ROOT });
   assert.strictEqual(result.ok, true);
-  assert.strictEqual(result.scenarioCount, 7, "7 场景（1 smoke + 6 行为契约）");
+  assert.strictEqual(result.scenarioCount, 9, "3 个标准场景 + 6 个命令场景");
+  assert.match(result.content, /void updateRejectsReplayedRevision\(\)/);
+  assert.match(result.content, /void updateRejectsConcurrentChange\(\)/);
   assert.match(result.content, /void submitSuccess\(\)/, "含 submit 正常路径");
   assert.match(result.content, /void submitRejectStatusEquals\(\)/, "含 submit 前置拒绝");
   assert.match(result.content, /void approveSuccess\(\)/, "含 approve 正常路径");

@@ -50,6 +50,50 @@ test("projection findings keep nested queries, strings, conditional SQL and quot
   assert.deepEqual(duplicateMapperColumns(mapperStatements(source)), []);
 });
 
+test("B26 distinguishes malformed bindings and a broken optional branch, clearing each only after repair", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "wl-bd-render-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const rel = "MirrorMapper.xml";
+  function scan(source) {
+    fs.writeFileSync(path.join(root, rel), source);
+    return runBeRules(root, { rules: ["B26"], scanRel: rel, workspace: false }).issues;
+  }
+  // A non-null timestamp hides a dangling parenthesis in the sparse update.
+  const broken = mapper(`
+  <update id="sync">
+    UPDATE meter SET label = COALESCE(#{{row.label}}, label),
+    <if test="row.start != null">started = COALESCE(#{{row.start}}, <if test="row.start != null">started),</if>
+    rating = COALESCE(#{row.rating}, </if>
+    rating)
+    WHERE id = #{{id}}
+  </update>`);
+  const errors = scan(broken);
+  assert.deepEqual(errors.map(item => [item.reason, item.line, item.count]), [
+    ["invalid-parameter-braces", 4, 3], ["unbalanced-sparse-sql", 7, undefined],
+  ]);
+  assert.ok(errors.every(item => item.rule === "B26" && item.message.includes("sync")));
+  const bound = broken.replaceAll("#{{", "#{").replaceAll("}}", "}");
+  assert.deepEqual(scan(bound).map(item => item.reason), ["unbalanced-sparse-sql"]);
+  assert.deepEqual(scan(bound.replace("rating = COALESCE(#{row.rating}, </if>", "</if>rating = COALESCE(#{row.rating},")), []);
+});
+
+test("B26 checks nested binds and local fragments without guessing unknown dynamic SQL paths", () => {
+  const source = mapper(`
+  <sql id="condition"><if test="flag"> WHERE id = #{{id,jdbcType=INTEGER}}</if></sql>
+  <delete id="del">DELETE FROM meter <include refid="condition"/></delete>
+  <select id="find">SELECT '(#{{example}})' AS sample, id FROM meter -- #{{ignored}}
+  # MySQL comment #{{ignored}}
+  /* #{{other}} */ <!-- #{{omitted}} --> WHERE code = #{code,jdbcType=VARCHAR}</select>
+  <update id="macro">UPDATE meter SET label = <if test="_parameter != null">LOWER(</if>name)</update>
+  <update id="skip">UPDATE meter SET name = <choose><when test="flag">LOWER(</when><otherwise>UPPER(</otherwise></choose>name)</update>
+  <update id="pair">UPDATE meter SET label = <if test="flag != null">LOWER(</if><if test="flag == null">UPPER(</if>name)</update>
+  <update id="safe">UPDATE meter SET <if test="flag != null">label = LOWER(#{label}),</if> name='(' WHERE id=#{id}</update>`);
+  const { renderRisks } = parseMapperStatements(source);
+  assert.deepEqual(renderRisks.map(item => [item.statementId, item.line, item.reason]), [["del", 3, "invalid-parameter-braces"]]);
+  const missingEnd = mapper('<update id="save">UPDATE meter SET label = LOWER(name<if test="field != null">)</if></update>');
+  assert.equal(parseMapperStatements(missingEnd).renderRisks[0].reason, "unbalanced-sparse-sql");
+});
+
 test("focused B26 pairs canonical Mapper interfaces within the resource module and leaves registration unverified", t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "wl-bd-mapper-scope-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

@@ -73,6 +73,27 @@ function validateClone(contract) {
 // ─── 2. openQuestions 人工确认门 ─────────────────────────────────────────
 
 (function testOpenQuestions() {
+  const secured = structuredClone(saleExample);
+  const version = { name: "expectedRevision", javaType: "Integer", required: true, comment: "编辑版本" };
+  for (const op of secured.customOperations.slice(0, 2)) op.requestFields = [...(op.requestFields || []), version];
+  const ready = validateClone(secured);
+  assert.ok(ready.ok, JSON.stringify(ready.errors));
+  assert.ok(!codegen.buildOpenQuestions(ready.contract).some(q => q.id === "Q-STATE-CONCURRENCY"));
+  for (const mutate of [
+    ops => ops[0].requestFields[0].required = false,
+    ops => ops[0].requestFields[0].javaType = "String",
+    ops => ops[0].method = "GET",
+    ops => ops[0].idFrom = "body",
+    ops => ops[0].patch = [],
+    ops => ops[0].patch[0] = { field: "status", fromRequest: "expectedRevision" },
+    ops => ops[2].requestFields = [version],
+  ]) {
+    const invalid = structuredClone(secured);
+    mutate(invalid.customOperations);
+    const result = validateClone(invalid);
+    assert.equal(result.ok, false);
+    assert.match(JSON.stringify(result.errors), /expectedRevision/);
+  }
   const saleQuestions = codegen.buildOpenQuestions(validateClone(saleExample).contract);
   assert.ok(saleQuestions.some((question) => question.id === "Q-STATE-CONCURRENCY" && question.blocking !== false));
   assert.ok(saleQuestions.some((question) => /^Q-BATCH-/.test(question.id) && question.blocking !== false));

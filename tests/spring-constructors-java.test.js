@@ -109,6 +109,12 @@ public class SameNameContextTest {
     assertNotNull(context.getBean(EvidenceClient.class));
   }
   @Test void unrelatedGreen() { assertTrue(true); }
+  @Test void comparesStateToItself() {
+    FakeProvider provider = new FakeProvider();
+    String actual = provider.state();
+    String expected = actual;
+    assertEquals(expected, actual);
+  }
   @ParameterizedTest
   @CsvSource({"valid, CONFIRMED", "rejected, REJECTED"})
   void checksDeliveredState(String request, String expected) {
@@ -158,7 +164,14 @@ public class SameNameContextTest {
   fs.writeFileSync(path.join(root, shadowTestRef), `package example;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 public class ShadowedAssertTest {
+  static void assertNotNull(Object ignored) {}
+  @Test void emptyAssertionAgainstRealBean() {
+    try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(EvidenceClient.class)) {
+      assertNotNull(context.getBean(EvidenceClient.class));
+    }
+  }
   static void assertEquals(Object expected, Object observed) {}
   static String observedProviderState() { return "CONFIRMED"; }
   @Test void expectedRejectionIsNotChecked() {
@@ -188,11 +201,11 @@ public class ShadowedAssertTest {
   const evidenceRef = "target/context-execution.json";
   fs.mkdirSync(path.dirname(path.join(root, EVIDENCE)), { recursive: true });
   fs.writeFileSync(path.join(root, EVIDENCE), JSON.stringify({ schemaVersion: 1, inputs: { [beanRef]: inputHashes[beanRef] },
-    "spring-context": { executionRef: evidenceRef, testRefs: [testRef, fakeTestRef] } }));
+    "spring-context": { executionRef: evidenceRef, testRefs: [testRef, fakeTestRef, shadowTestRef] } }));
   const readiness = (method, className = "BeanAssemblyTest") => {
     const evidence = collectExecutionEvidence(root, {
       bindingId: "change-readiness", execution: { command: `mvn ${args.join(" ")}`, argv: args, exitCode: result.status, startedAt, finishedAt },
-      inputHashes, reportRefs: [reportRef, fakeReportRef], scenarios: { "spring-context": `example.${className}#${method}` },
+      inputHashes, reportRefs: [reportRef, fakeReportRef, shadowReportRef], scenarios: { "spring-context": `example.${className}#${method}` },
     });
     fs.writeFileSync(path.join(root, evidenceRef), JSON.stringify(evidence));
     return inspectChangeReadiness(root);
@@ -206,7 +219,10 @@ public class ShadowedAssertTest {
   const standIn = readiness("sameNameContextIsNotSpring", "SameNameContextTest");
   assert.equal(standIn.checks[0]?.status, "unverified");
   assert.match(standIn.findings[0]?.message, /EvidenceClient.*正向实例断言/);
-  console.log("Spring/JUnit 实际证据对照：预期缺失和自定义同名上下文均为未验证，真实 Bean 的正向断言通过。");
+  const shadowed = readiness("emptyAssertionAgainstRealBean", "ShadowedAssertTest");
+  assert.equal(shadowed.checks[0]?.status, "unverified");
+  assert.match(shadowed.findings[0]?.message, /EvidenceClient.*正向实例断言/);
+  console.log("Spring/JUnit 实际证据对照：预期缺失、同名上下文和空断言均为未验证，真实 Bean 的正向断言通过。");
   const cases = parseJUnit(fs.readFileSync(path.join(root, fakeReportRef), "utf8")).cases;
   const parameterized = cases.filter(item => item.id.includes("#checksDeliveredState")).map(item => item.id);
   const labelsOnly = cases.filter(item => item.id.includes("#labelsOnly")).map(item => item.id);
@@ -223,6 +239,7 @@ public class ShadowedAssertTest {
   assert.match(integrationReadiness({ "remote-state": unconditional, "provider-rejection": unconditional }).errors[0].message, /复用了同一 JUnit 用例/);
   assert.match(integrationReadiness({ "remote-state": unconditional }).errors[0].message, /缺少可核对的测试源码与行为断言/);
   assert.match(integrationReadiness({ "provider-rejection": "example.ShadowedAssertTest#expectedRejectionIsNotChecked" }).errors[0].message, /缺少可核对的测试源码与行为断言/);
+  assert.match(integrationReadiness({ "remote-state": "example.SameNameContextTest#comparesStateToItself" }).errors[0].message, /缺少可核对的测试源码与行为断言/);
   assert.equal(labelsOnly.length, 2);
   assert.match(integrationReadiness({ "remote-state": labelsOnly[0], "provider-rejection": labelsOnly[1] }).errors[0].message, /缺少可核对的测试源码与行为断言/);
   const actual = integrationReadiness({ "remote-state": parameterized[0], "provider-rejection": parameterized[1],

@@ -35,9 +35,9 @@
 
 `doctor-host` 的 `discoveryCoverage` 会并列展示当前项目五包的安装版本、原生入口候选、需复核项与缺失入口。候选表示元数据可解析；本地修改、执行器版本、宿主加载和真实执行分别核验，未接入的兄弟包不会自动安装。
 
-同时使用多个宿主时，在项目 `wlSkills.hosts` 或安装命令 `--hosts codex,claude,zcode` 中明确选择实际宿主；模型名不参与目录选择。五包各保留一个任务网关，具体 Skill 按需读取，不复制整套技能到每个编辑器。Qoder 使用 `.qoder/skills` 原生目录；Trae 当前仅核实规则引导和手动导入，不把 `.agents` 文件存在当作原生发现成功。
+Codex、[Gemini CLI](https://geminicli.com/docs/cli/skills/)、ZCode、Copilot 和 Cursor 可共用 `.agents/skills` 的本包入口，换模型无需增加文件。Claude Code 按需启用原生入口。用 `wl-skills-bd doctor-host --host gemini --json` 检查静态配置，在已审阅并信任的工程内再用 `/skills list` 核对实际发现。
 
-四个 MCP 服务会先显示简短中文调用回执，保留实际 `runId`、工具名与执行/验证状态；部分验证会说明未完成原因。机器调用方优先读取 `structuredContent`，兼容 JSON 保留在后续文本块，不再固定对 `content[0].text` 做 `JSON.parse`。仅工具返回、计划建立、检查通过分别展示；没有关联检查记录时明确说明。
+本包 MCP 服务会先显示简短中文调用回执，保留实际 `runId`、工具名与执行、验证状态。部分验证会说明未完成原因。机器调用方优先读取 `structuredContent`，兼容 JSON 保留在后续文本块。工具返回、计划建立、检查通过分别展示，缺少关联检查记录时会明确说明。
 
 为兼容会过滤顶层组合 Schema 的宿主，`tools/list` 与 `protocol describe` 使用同一输入投影，并在 `_meta["wl/schemaProjection"]` 标明非等价、条件仍由服务端验证。首次调用必填字段、模式依赖与续页条件继续按完整契约严格校验；正式写入仍需原预览 `planHash` 和明确确认。
 
@@ -45,38 +45,44 @@ ZCode 用户请使用 `--host zcode`，打开实际项目，在 Settings → Ski
 
 ## 后端怎么安装
 
-**这是 Node.js 工具包，不是 Maven 业务依赖。** Node.js 22+ 运行安装器、扫描器和 MCP；Java 8 / Maven 编译和验证业务代码。纯 Java 仓库可以直接用 `npx`，无需为了接入创建前端工程。
+**Node.js 22+ 运行安装器、扫描器和 MCP，Java 8 / Maven 编译和验证业务代码。** 本包作为开发工具使用，不写入 POM。
 
 以下操作都在**实际后端仓库根目录**执行，聚合工作区不作为业务项目安装。
 
 ### 1. 预览接入计划
 
+先在项目本地安装一次依赖。已有本地依赖时只需运行第二行。
+
 ```bash
-npx @agile-team/wl-skills-bd init --json
+npm install -D @agile-team/wl-skills-bd
+npx --no-install wl-skills-bd init --json
 ```
 
-默认采用 compact：只预览选定宿主的短入口、一个通用技能 gateway 与 `.wl-skills/state/bd/manifest.json`，规范、Skill 正文、模板、schema 和示例留在 npm 包内。取得 `planHash` 后再确认；这一步不修改项目。
+`init` 默认预览所选客户端的技能入口、MCP 配置和安装清单，不写文件。规范、模板和示例留在包内。复制返回的 `planHash` 用于下一步。纯 Java 仓库只需一次性命令时，可直接用 `npx @agile-team/wl-skills-bd` 运行检查，无需创建前端项目。
 
 ### 2. 确认并安装
 
 ```bash
-npx @agile-team/wl-skills-bd init --plan-hash <planHash> --confirm
-npx @agile-team/wl-skills-bd check --json
+npx --no-install wl-skills-bd init --plan-hash <planHash> --confirm
+npx --no-install wl-skills-bd check --json
 ```
 
-只写本包受管资产，保留项目已有内容；`check` 检查安装完整性与漂移。显式启用的 MCP 启动项目 `node_modules` 中已安装的本包，不使用浮动 `npx`。安装器不自动修改业务源码或 POM。
+确认时保留预览使用的相同参数。`check` 核对受管文件。MCP 默认使用本地依赖，确认结果中的 `configured` 表示已核对服务配置，重载客户端后请查看工具列表。`runtime-missing` 表示项目缺少可用的本地执行器，需先补齐依赖。
 
 ### 宿主与资源配置
 
 优先使用项目 `package.json` 的 `wlSkills`；纯 Java 仓库可只创建 `.wl-skills/config.json`，不需要新增 package.json：
 
 ```json
-{ "schemaVersion": 1, "integration": "compact", "hosts": ["codex", "zcode", "kilo"], "mcp": false }
+{ "schemaVersion": 1, "integration": "compact", "hosts": ["codex", "zcode", "gemini"] }
 ```
 
 命令行 `--hosts codex,zcode,kilo` 优先于配置；`--editor` 是兼容别名。未配置时默认 Codex 通用入口，不通过现有 `.cursor` 等目录猜测实际宿主。多个宿主共用发现根时仅生成一份 gateway；Claude/Cline/Kiro 按选定宿主生成必要入口。`--hosts all` 必须显式选择，旧 Windsurf 名称兼容为 Devin 通用入口，不再新增 `.windsurfrules`。
 
-MCP 默认关闭；需要时在配置设 `mcp: true` 或命令加 `--mcp`（`--no-mcp` 可显式关闭）。安装器按所选宿主的已验证格式规划原生配置，例如 Codex TOML、VS Code 的 `servers` 和其他宿主对应的 JSON/JSONC 容器；未验证的宿主显示手动接入诊断，不猜测配置。MCP 需要当前项目安装本包依赖；纯 Java 项目仅使用一次性 CLI 时仍可用 `npx`，没有本地依赖的 MCP 状态会明确显示运行时缺失。
+**MCP 默认开启。** 新增客户端也会随 `hosts` 一起接入。缺少自动配置协议的客户端会提示手动接入。信任和审批仍由客户端管理。
+
+- 仅给 Gemini CLI 配置 MCP 时，在上方配置中添加 `"mcpHosts": ["gemini"]`。空数组表示不配置服务。Gemini CLI 使用 `.gemini/settings.json`，无需额外的 `GEMINI.md` 或 `.gemini/skills`。
+- 显式设置 `"mcp": false` 或使用 `--no-mcp` 会保留关闭偏好。恢复旧项目时先运行 `wl-skills-bd update --mcp --json`，再运行 `wl-skills-bd update --mcp --plan-hash <planHash> --confirm`。若已指定 `mcpHosts`，恢复后仍遵循该范围。
 
 MCP 归属集中在清单 `managedMcp`，不再与普通文件重复登记。切换宿主、关闭 MCP 和 `clean` 仅移除本包经哈希核验的节点；用户同名服务、配置注释和修改内容保留，`--force` 也不重新认领。原生配置、项目配置和清单沿用同一个预览 `planHash`、写前重算与事务回滚；配置存在只证明静态接线，连接与工具发现仍需在宿主中实际验证。
 
@@ -120,9 +126,24 @@ npx --no-install wl-skills-bd status --run-id <runId> --json
 
 新建接口、加字段或增加业务命令走另一条同样明确的链：**更新契约 → 校验 → 预览生成 → 确认写入 → 前后端对账 → 编译测试 → 运行验收**。详见 [代码生成流程](files/.github/guides/codegen-workflow.md) 与 [业务交付闭环](files/.github/guides/business-closure-playbook.md)。
 
-故障诊断与修复时，可用 `npx --no-install wl-skills-bd troubleshoot --file logs/app.log --target <项目根> --json` 检查明确指定的本地日志；MCP 使用已有 `wls_be_troubleshoot` 的 `logFile`。只读取最近至多 1MiB，返回异常分类、行号及证据哈希，不返回日志正文、不创建监控任务。未命中、读取截断或日志缺失均不能证明系统健康；根据真实根因修复后还需复验日志和业务状态。
+列表翻页异常或响应字段不符时，用 [分页请求与响应核对](docs/public-api.md#分页请求与响应核对) 比较同一笔请求与返回值。可直接使用项目的 Robot 分页契约或 BD 生成的公司协作契约，回执只保留差异位置与建议。提交后出现旧数据、重复保存或关联模块不同步时，用[提交与跨模块回读](docs/public-api.md#提交与跨模块回读)核对写入次数、主键、时序及字段映射。已有脱敏样本时运行 `npx --no-install wl-skills-bd troubleshoot --readback evidence/save.json --run-id <id> --json`。MCP 传 `wls_be_troubleshoot({readbackFile:"evidence/save.json", runId})`。回执只说明样本核对结果，真实联调单独验收。
 
-B33 提示有限批次的时间单游标可能反复读取或遗漏同一时间的数据；它只要求人工核对唯一性、精度和跨批推进，不自动改水位、比较符或投递语义。出队驱动、认领后崩溃和完成回写失败仍需真实隔离场景验证，不能由静态规则代替。
+故障诊断与修复时，可用 `npx --no-install wl-skills-bd troubleshoot --file logs/app.log --target <项目根> --run-id <id> --json` 检查指定的本地日志。MCP 用 `wls_be_troubleshoot({logFile:"logs/app.log", runId})` 关联到当前任务。工具完成巡检时，严重信号仍标为验证失败。只读取最近至多 1MiB，返回异常分类、行号及证据哈希，不返回日志正文、不创建监控任务。未命中、读取截断或日志缺失均不能证明系统健康；根据真实根因修复后还需复验日志和业务状态。
+
+B33 检查按时间分批读取时可能出现的重复和漏读，包括对字符串时间做转换的查询。即使已有 `ORDER BY 时间, ID`，也要核对下一批的过滤条件是否使用了同一组键。用同一秒超过一页、下一秒 ID 更小、半途重启的样本复验。按业务确认时间精度、唯一性和迟到数据处理，工具不会自动重置水位或重放消息。
+
+### 直接描述故障
+
+| 用户原话 | 先核对什么 | 怎样确认修复 |
+| --- | --- | --- |
+| 消费者死锁，重试后还是积压，查一下 | 消费锁、重试上限、单条失败是否阻塞后续 | 用隔离样本复现失败、恢复、重复投递，核对业务数据和确认状态 |
+| 更新了零行，为什么还返回成功 | B18 核对 Mapper 返回值和调用方 | 应命中时验证失败分支。允许幂等跳过时，回读确认最终状态 |
+| 排查 Mapper 参数绑定失败 | B26 核对双花括号、列映射、动态 SQL 括号 | 渲染全量与稀疏参数，核对字段绑定和实际 SQL |
+| 排查增量同步水位不推进、分页漏行 | B33 核对批次边界和排序键 | 在同一时间点放入超过一页的数据，验证中断续跑无重漏 |
+
+在已接入项目中，MCP 用 `wls_be_task({ mode: "route", input: "<原话>" })` 只读判定。实际任务用 `mode: "task"` 记录。核对 `selectedSkills`、`requiredChecks` 和可选的 `suggestedTools`。执行后用同一 `runId` 查询 `mode: "status"`。收到建议不代表调用成功。
+
+若项目有 `.github/standards/project-backend-overrides.md`，预检会列出它及同目录直接引用的 `*-override.md`。按文件中明确的模块范围采用项目口径。文档本身不能取消扫描规则，发现冲突先报告，禁止根据模板擅改租户、软删除、单位和默认值。
 
 ## 项目与流水线怎么配合
 
@@ -139,6 +160,20 @@ BD 提供后端规则与执行器；**Gate 负责跨包编排和质量闭环**�
 外部集成可声明步骤前提、调用顺序、未知结果、载荷容量及失败场景。严格策略核对真实 JUnit 与当前输入指纹；可选交付检查识别缺失 profile、跳过门禁和漏交文件。旧策略保留静态匹配语义，未配置项如实显示。配置与测试模板见 [集成失败场景与交付证据](files/.github/guides/integration-failure-contracts.md)。
 
 安装入口不等于所有宿主已自动执行。首次接入用一条可定位问题验证“触发 → 报告 → 修复 → 复扫”；日常执行交给已配置的 AI 宿主、钩子和流水线。
+
+### 项目差异与结果核对
+
+项目自有预设同时声明 `status: "audit-only"` 和 `codegenEnabled: false` 时，可在静态审计中使用小写软删除列名。检查采用规范化的列名匹配，保留原文件、取值与冲突检查。此类预设只提供审计，`doctor` 区分审计可用和生成能力，未验证完整交付时不会报告通过。框架权限、响应结构和实际构建以项目契约和独立测试为准。
+
+**外部项目接入**。非 JH4J 的仅审计预设可用 `wl-skills-bd route "新增接口" --json` 检查 `decision.audit`。任务沿用项目实现方式和原始 B 规则，契约不能改选公司预设开启代码生成。`doctor` 对照项目 POM 与工程内直接引用且坐标一致的父 POM。静态版本声明无法替代实际构建，未知版本保留待核验。
+
+**Robot_Cloud 验收**。识别 `robot-boot数字-audit` 预设、已声明的 `check:bd` 和现有策略文件后，核对 `contracts/system` 中的成功码和分页字段。先核对项目脚本，再将 `WL_TASK_RUN_ID` 设为当前任务编号，运行 `bun run check:bd`。Java 变更按项目要求执行 `scripts/verify.sh`。用同编号查询 `wl-skills-bd status`，查看原始 B1、项目权限策略、接口契约和构建报告。若提示 HTTP 契约测试待核验，可按 `contractIssue` 定位契约，检查本次测试是否加载了当前版本。BD 不会自行启动项目脚本。详见[项目证据说明](docs/public-api.md#原生项目证据)。
+
+若 `RBD_INPUT_SCOPE` 失败，先查输入清单增量。旧版 `scripts/tooling/robot_policy.mjs` 的 `inputInventory` 可能把检查自己生成的回执当作源码。项目维护者可在原排除列表中追加精确路径 `.wl-skills/state/bd/runs`，保留项目配置、规则与基线，然后重新判定及复验。不要排除整个 `.wl-skills` 或忽略其他输入变化。
+
+- **改软删除列或取值**。在 `.wl-skills-bd/profile.local.json` 配置一次，如 `{"schemaVersion":1,"profileId":"jh4j3-openapi3","softDelete":{"column":"REMOVED_FLAG","activeValue":0,"deletedValue":4}}`。沿用实际 profileId，Java 字段仍为 `deleteFlag`。旧 `rules.local.json` 的成对取值继续生效，遇到显式 profile 值冲突会报告配置错误。
+- **看模块采用的规则**。模块继承项目阈值，只能收紧。旧模块可单独覆盖软删除值，项目显式锁定时除外。查看扫描 JSON 的 `execution.policy`，多模块看 `modules[].execution.policy`。`doctor` 提示本地环境值冲突及文件位置，Nacos 等远程配置须在对应环境核对。
+- **整理已有后端的业务文档**。用 `wl-skills-bd task "提取 order 模块业务文档" --run-id order-doc` 确认模块，再执行 `wl-skills-bd context plan --module order --run-id order-doc`。查看 Java 声明、Mapper 语句和行号。缺少快照时按提示先预览刷新计划。详见[业务来源定位与复核](files/.github/skills/core/business-doc-extract-be/USAGE.md)。
 
 ## 按需深入
 

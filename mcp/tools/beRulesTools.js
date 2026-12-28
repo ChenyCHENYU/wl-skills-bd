@@ -63,7 +63,7 @@ function handleValidate(args = {}) {
     : Math.max(1, Math.min(Number(args.maxItems) || 20, 500));
   const maxBytes = Math.max(4096, Math.min(Number(args.maxBytes) || 20000, 200000));
   const runtime = require("../../lib/task-runtime");
-  const handle = runtime.validationStart(target, { runId: args.runId, targets: runtime.checkTargets(target, relScan) });
+  const handle = runtime.validationStart(target, { runId: args.runId, requestedRules: args.rules, targets: runtime.checkTargets(target, relScan) });
   const scanned = runtime.validate(target, {
     scanRel: relScan,
     quick: args.quick === true,
@@ -87,8 +87,7 @@ function handleValidate(args = {}) {
   const coverage = scanned.coverage;
   const execution = scanned.execution;
   const stats = scanned.stats;
-  const changeVerified = runtime.readinessVerified(scanned.changeReadiness);
-  const status = stats.error > 0 ? "failed" : coverage.status !== "complete" || !changeVerified ? "partial" : stats.warn > 0 ? "warning" : "passed";
+  const status = scanned.status;
 
   // 按规则分组：摘要只保留计数，compact/full 才携带有限问题明细。
   const byRule = {};
@@ -98,6 +97,7 @@ function handleValidate(args = {}) {
   }
 
   const lines = [`扫描：${scanRoot}；模式=${coverage.mode}；覆盖=${coverage.status}`, `runId: ${handle.metadata.runId}；真实 B 规则检查回执已记录；Java 门与模型读取未验证`, ""];
+  if (status === "partial") lines.push("验证未完成，请核对跳过的规则、变更基线及输入快照。");
   lines.push(`变更交付：${scanned.changeReadiness.state}；${scanned.changeReadiness.note || "当前范围未触发交付风险检查"}`);
   if (coverage.skippedRules.length > 0) {
     lines.push(`未评估规则：${coverage.skippedRules.map((item) => item.rule).join(", ")}（请用 full 扫描补齐）`);
@@ -126,7 +126,7 @@ function handleValidate(args = {}) {
 
   const returnedIssues = detail === "summary" ? [] : issues.slice(0, maxItems).map((value) => issueView(value, detail));
   const structuredContent = {
-    ok: stats.error === 0 && coverage.status === "complete" && changeVerified,
+    ok: scanned.ok,
     status,
     coverage,
     evaluatedRules: scanned.evaluatedRules,
@@ -159,7 +159,7 @@ function handleValidate(args = {}) {
     const state = stats.error > 0
       ? "❌ 当前筛选未展示阻断项，完整扫描仍有错误"
       : stats.warn > 0 ? "⚠️ 当前筛选未展示警告项，完整扫描仍有警告"
-      : coverage.status === "complete" ? `✅ ${evaluatedScope} 未发现违规` : "⚠️ 当前覆盖不完整，已评估规则未发现违规";
+      : coverage.status === "complete" ? `${status === "partial" ? "⚠️ 仅限" : "✅"} ${evaluatedScope} 未发现违规` : "⚠️ 当前覆盖不完整，已评估规则未发现违规";
     return {
       text: `${state}；已盘点 ${endpoints.length} 个 Controller 端点。\n${lines.slice(1).join("\n")}\n注：架构、格式和缺陷仍需配合 ArchUnit/Checkstyle/PMD/SpotBugs/Spotless。`,
       structuredContent,

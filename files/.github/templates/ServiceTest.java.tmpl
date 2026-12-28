@@ -1,6 +1,7 @@
 package {{rootPackage}}.{{module}}.service;
 
 import {{rootPackage}}.api.dto.{{module}}.{{Entity}}CreateDTO;
+import {{rootPackage}}.api.dto.{{module}}.{{Entity}}UpdateDTO;
 {{#customRequestDtos}}
 import {{rootPackage}}.api.dto.{{module}}.{{requestDtoName}};
 {{/customRequestDtos}}
@@ -60,6 +61,35 @@ class {{Entity}}ServiceTest {
 
         assertEquals("1000000000000000001", service.save(dto));
     }
+
+    @Test
+    void updateRejectsReplayedRevision() {
+        {{Entity}}UpdateDTO dto = new {{Entity}}UpdateDTO();
+        dto.setId("1000000000000000001");
+        dto.setRevision(0);
+        {{Entity}} entity = new {{Entity}}();
+        entity.setId(dto.getId());
+        entity.setRevision(1);
+        when(mapper.selectActiveById(any(), any())).thenReturn(entity);
+
+        assertThrows(ServiceException.class, () -> service.updateById(dto));
+    }
+{{^updateBusinessKeysPresent}}
+
+    @Test
+    void updateRejectsConcurrentChange() {
+        {{Entity}}UpdateDTO dto = new {{Entity}}UpdateDTO();
+        dto.setId("1000000000000000001");
+        dto.setRevision(0);
+        {{Entity}} entity = new {{Entity}}();
+        entity.setId(dto.getId());
+        entity.setRevision(0);
+        when(mapper.selectActiveById(any(), any())).thenReturn(entity);
+        when(mapper.updateAtomic(any({{Entity}}.class), any(), any())).thenReturn(0);
+
+        assertThrows(ServiceException.class, () -> service.updateById(dto));
+    }
+{{/updateBusinessKeysPresent}}
 {{customTestsSection}}
 
     // <wl-custom name="tests">

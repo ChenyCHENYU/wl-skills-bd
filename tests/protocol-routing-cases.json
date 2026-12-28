@@ -36,8 +36,8 @@
   {
     "task": "抽取业务文档",
     "skill": "business-doc-extract-be",
-    "installedStatus": "gap",
-    "installedReason": "skeleton-skill-without-semantic-executor"
+    "installedStatus": "needs-context",
+    "installedReason": "catalog-config-or-module-required"
   },
   {
     "task": "数据安全护栏",

@@ -156,6 +156,8 @@ public interface MdmFeatureCategoryMapper extends JhBaseMapper<MdmFeatureCategor
 12. **Mapper 绑定必须闭环（B26）**：具体 Mapper 可发现；泛型基础 Mapper 不注册；XML `namespace` 与 Java 接口全限定名逐字符一致且全工程唯一
 13. **资源位置必须闭环（B26）**：项目本地显式配置 `mybatis-plus.mapper-locations` 时，其 glob 必须覆盖实际 Mapper XML；配置完全来自远程配置中心时不得凭空判错，但启动冒烟仍必须验证 statement 已注册
 14. **真实构建和启动验证不可省略**：静态扫描通过后仍需 `mvn clean package`；至少启动一次并执行一个 Mapper 查询，防止资源未打包、`mapper-locations` 错误或运行 classpath 漂移
+15. **参数和分支（B26）**。使用 `#{row.value}`，避免双花括号 `#{{row.value}}`。对照全量、仅一项非空和全部可选项为空三组参数，检查 MyBatis 实际生成的 SQL、参数名、重复投影和插入列。复杂动态分支不能仅靠静态结果验收。
+16. **受影响行数（B18）**。调用方声明单笔更新必须命中时，核对返回行数，再推进消费成功或回传状态。零行可能表示版本冲突、业务键不匹配或已处理。允许幂等跳过的流程应按业务键回读并核实最终状态。
 
 ---
 

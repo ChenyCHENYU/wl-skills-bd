@@ -17,14 +17,14 @@
 | 后端规范审计 / 代码体检 / 全量扫描                      | [`core/convention-audit-be`](core/convention-audit-be/SKILL.md)          | ⑧   | ✅ 落地  | validate   |
 | MQ 对接 / 平台消息封装适配 / Producer Consumer 接线 / 集成质量门 | [`core/integration-adapter-be`](core/integration-adapter-be/SKILL.md) | ⑦ | ✅ 落地 | review |
 | 模块上下文 / 查关联服务 / 生成前去重 / 避免全仓扫描 / 集成工具审计 | [`core/project-context-governance`](core/project-context-governance/SKILL.md) | ⓪ | ✅ 落地 | catalog/context |
-| 抽取业务文档 / 阅读旧代码生成业务说明                  | [`core/business-doc-extract-be`](core/business-doc-extract-be/SKILL.md)  | ②预  | 🟡 骨架  | —          |
+| 抽取业务文档 / 阅读旧代码生成业务说明                  | [`core/business-doc-extract-be`](core/business-doc-extract-be/SKILL.md)  | ②预  | 🟡 部分  | —          |
 | 建表 / DDL / ALTER TABLE / 字段新增 / 字段影响 / 索引 | [`data/db-migration`](data/db-migration/SKILL.md)                         | ⑥   | 🟡 部分  | contract/db_preview |
 | 生成单元测试 / Mock 测试 / Controller 测试            | [`test/unit-test-gen`](test/unit-test-gen/SKILL.md)                      | ⑦   | ✅ 落地  | test       |
 | 修复规范违规 / 按审计报告改代码                        | [`ops/code-fix-be`](ops/code-fix-be/SKILL.md)                            | ⑨   | ✅ 落地  | validate   |
 | Redis / 缓存 / 分布式锁 / 批量删除 / 物理删 / 熔断 / 限流 / Feign 超时 / 生产只读 / 二次确认 | [`ops/data-safety`](ops/data-safety/SKILL.md) | ops 横切 | ✅ 落地 | validate   |
 | 后端环境标准化 / 切华新 / 本地启动配不起来 / K8s 部署清单对齐 | [`ops/standard-env-config-be`](ops/standard-env-config-be/SKILL.md) | ops  | ✅ 落地 | config/troubleshoot |
 
-**落地度**：13 个 Skill 中 **11 已落地**（project-context / api-design / entity / service / mapper / integration-adapter / audit / safe-fix / data-safety / env-config / unit-test）/ **1 部分落地**（db-migration：CREATE/ALTER/索引已自动生成，复杂数据迁移/回填仍骨架）/ **1 骨架**（business-doc：从旧代码抽取业务文档属 NLP 能力，不在代码生成包边界）。
+**落地度**：13 个 Skill 中 **11 已落地**（project-context / api-design / entity / service / mapper / integration-adapter / audit / safe-fix / data-safety / env-config / unit-test）/ **2 部分落地**（db-migration 可生成 CREATE、ALTER 和索引，复杂迁移仍需补充。business-doc 可定位源码，业务含义需人工核对）。
 
 ## v0.17 生产安全与行为契约测试
 
@@ -44,20 +44,20 @@
 | 任务类型 | 名称 | 模式 | 典型触发词 | 计划规则/质量门 | 原工具 |
 |---|---|---|---|---|---|
 | new-service | 新开发完整后端服务 | full | 新开发/新建服务/全套CRUD | B1/B2/B3/B4/B5/B7/B8/B12/B17/B18/B20/B24/B25/B26/B27/B28/B29/B30/B31/B32/B33/B34/J1/J2/J3/J8 | codegen/validate/contract/permissions |
-| add-api | 加一个接口/方法 | incremental-contract | 加接口/加方法/加一个 | B1/B2/B5/B8/B12/B20/B24/B25/B26/B30/B31/B32/B34 | codegen/validate/contract |
+| add-api | 加一个接口/方法 | incremental-contract | 加接口/加方法/加一个 | B1/B2/B5/B8/B12/B18/B20/B24/B25/B26/B30/B31/B32/B34 | codegen/validate/contract |
 | add-field | 加字段落库 | incremental-contract | 加字段/落库/加列 | B3/B4/B7/B18/B25/B26/B31 | codegen/validate/db |
-| add-business-cmd | 加业务命令/状态机 | incremental-contract | 加业务命令/状态机/加submit | B5/B8/B17/B20/B24/B25/B26/B31/B34 | codegen/validate/contract |
-| fix-bug | 修 bug/修复问题 | fix | 改bug/修复/fix | B3/B5/B7/B8/B17/B18/B24/B25/B26/B28/B30/B31/B32/B33/B34 | validate/fix/troubleshoot |
-| refactor | 重构/优化 | fix | 重构/优化/refactor | B5/B6/B8/B9/B10/B11/B12/B23/B24/B25/B26/B28/B30/B31/B32/B33/B34/J1/J2/J3/J8 | validate/fix |
+| add-business-cmd | 加业务命令/状态机 | incremental-contract | 加业务命令/状态机/加submit | B5/B8/B17/B18/B20/B24/B25/B26/B31/B34 | codegen/validate/contract |
+| fix-bug | 修 bug/修复问题 | fix | 改bug/修复/fix | B3/B5/B7/B8/B17/B18/B20/B21/B24/B25/B26/B28/B30/B31/B32/B33/B34 | validate/fix/troubleshoot |
+| refactor | 重构/优化 | fix | 重构/优化/refactor | B5/B6/B8/B9/B10/B11/B12/B18/B20/B21/B23/B24/B25/B26/B28/B30/B31/B32/B33/B34/J1/J2/J3/J8 | validate/fix |
 | audit | 审计/体检 | readonly | 审计/体检/检查 | B1/B2/B3/B4/B5/B6/B7/B8/B9/B10/B11/B12/B13/B14/B15/B16/B17/B18/B19/B20/B21/B22/B23/B24/B25/B26/B27/B28/B29/B30/B31/B32/B33/B34/J1/J2/J3/J4/J5/J8 | doctor/validate |
 | config-op | 配置/环境/部署 | config | 配置/环境/部署 | 见 task 回执 requiredChecks | config/troubleshoot |
 | generate-tests | 生成行为契约测试 | readonly | 生成单元测试/生成单测/补覆盖率 | B1/B5/B24/B25/B32/B34/J8 | test/validate |
-| integration-adapter | MQ/HTTP 集成适配 | readonly | mq 对接/接入 mq/消息封装 | B20/B21/B28/B32/B33/B34/J1/J8 | integration/review |
+| integration-adapter | MQ/HTTP 集成适配 | readonly | mq 对接/接入 mq/消息封装 | B18/B20/B21/B28/B32/B33/B34/J1/J8 | integration/review |
 | project-context | 模块上下文治理 | readonly | 模块上下文/查关联服务/生成前去重 | 见 task 回执 requiredChecks | catalog/context |
 | extract-business-doc | 反向抽取业务文档 | readonly | 抽取业务文档/业务理解/接手陌生模块 | 见 task 回执 requiredChecks | context |
 | data-safety | 数据与缓存安全 | readonly | 缺 ttl/没有 ttl/缓存安全 | B13/B14/B15/B16/B17/B18/B19/B25 | validate/fix |
 
-表格表示判定与计划，具体范围、资产缺口、待补输入和实际验证状态以 task/status 回执为准。反向业务文档抽取目前只有骨架指导，缺少语义执行器时明确报告 gap。
+表格表示判定与计划，具体范围、资产缺口、待补输入和实际验证状态以 task/status 回执为准。反向业务文档抽取支持按当前模块定位 Java 和 Mapper XML 行号，缺少模块信息时提示 needs-context。已定位来源后，业务语义仍列为待核验。
 <!-- wl-bd-task-types:end -->
 
 ## v0.20 数据库事实源门禁
@@ -164,4 +164,4 @@ business-doc-extract-be → api-design-be → entity-codegen → service-codegen
 - 不存在的 Skill 应明确说明未提供执行器，并给出当前可用的手工流程；不得声称已自动登记 roadmap。
 
 
-补充任务路线：`generate-tests` → `test/unit-test-gen`；`integration-adapter` → `core/integration-adapter-be`；`project-context` → `core/project-context-governance`；`extract-business-doc` → `core/business-doc-extract-be`（骨架，无语义执行器，显示 gap）；`data-safety` → `ops/data-safety`。实际路由以 `task --input ... --json` 为准，阈值、分差、负向领域和候选都在结果中；计划与模型声明不作为执行证据。
+补充任务路线：`generate-tests` → `test/unit-test-gen`；`integration-adapter` → `core/integration-adapter-be`；`project-context` → `core/project-context-governance`；`extract-business-doc` → `core/business-doc-extract-be`（context 定位源码，业务含义待核验）；`data-safety` → `ops/data-safety`。实际路由以 `task --input ... --json` 为准，阈值、分差、负向领域和候选都在结果中；计划与模型声明不作为执行证据。

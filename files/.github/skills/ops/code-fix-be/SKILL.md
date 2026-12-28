@@ -55,7 +55,9 @@ B5 涉及明确外部发送、有限调用链到达预算或声明的委托无�
 
 排查后端故障，或改动跨服务写入、消费和恢复逻辑时，在定位前与修复验证后主动核对可访问的对应实例日志。已有监控告警也作为输入；无日志权限、缺失时间窗或脱敏报文时明确待补，不用源码检查通过代替运行正常。
 
-`wl-skills-bd troubleshoot --file logs/app.log --target <项目> --json` 与 MCP `wls_be_troubleshoot({logFile:"logs/app.log"})` 只读最近至多 1MiB，返回分类、窗口/行号和哈希，不返回正文。优先关注 OOM、栈溢出、崩溃、异常重启、数据库、消息丢失/消费失败和性能信号。日志信号只是线索，关联部署版本、请求与源码再最小修复、复现同一失败路径并复查新增日志。
+`wl-skills-bd troubleshoot --file logs/app.log --target <项目> --run-id <id> --json` 与 MCP `wls_be_troubleshoot({logFile:"logs/app.log",runId})` 只读最近至多 1MiB，返回分类、窗口/行号和哈希，不返回正文。优先关注 OOM、栈溢出、崩溃、异常重启、数据库、消息丢失/消费失败和性能信号。日志信号只是线索，关联部署版本、请求与源码再最小修复、复现同一失败路径并复查新增日志。
+
+提交后读到旧值、关联模块未同步时，用 `troubleshoot --readback evidence/save.json --run-id <id> --json` 或 `wls_be_troubleshoot({readbackFile:"evidence/save.json",runId})` 核对已采集的脱敏样本。按[前后端契约](../../../guides/frontend-backend-contract.md)核对写入方和关联模块，缺少写响应先查原记录。离线通过仍需验收实际联调。
 
 持续监控使用用户已授权的现有监控，不新建轮询服务、开关或定时器；单次巡检不能保证之后无故障。不能自动扩内存/池、重启服务、清队列、跳水位或全链重放未知写结果。B33 水位提示按人工项处理：不得把 `>=` 机械替换成 `>`，也不为规避提示引入 outbox。
 
@@ -83,7 +85,9 @@ B5 涉及明确外部发送、有限调用链到达预算或声明的委托无�
 5. 多文件写入失败时从备份回滚；
 6. 写后强制执行同范围规则复扫；全量审计范围为 B1~B34；
 7. 生成 `reports/FIX_BE_<planHash前12位>.md`，同一计划重新应用时以本轮 `backupId` 区分报告，保留历史记录；
-8. 报告给出 before/after/fixed/remaining/regressions。`remaining` 或 `regressions` 非零时不得宣称闭环完成。
+8. 核对 `closure.scope`、`scanComplete`、`selectedOk` 及实际未处理项。同范围的选中规则通过只说明本次静态复扫结果，局部扫描不能判定 `projectOk`；
+9. 复扫遗漏修改文件、引入新问题或报告失败时恢复备份。返回 `unresolved` 时按 `backupId` 比对列出的文件，保留并发修改；
+10. 项目精确替换还要核对引用同一文件的其他模块。原断言因修改失活或关联模块出现新问题时恢复备份。配置预览仅展示可修复数量与文件，无法自动处理的项保留人工复核。
 
 ## 完成摘要
 
@@ -108,3 +112,5 @@ B5 涉及明确外部发送、有限调用链到达预算或声明的委托无�
 ## 变更交付证据
 
 涉及 Bean、公共接口/JAR、表结构或配置时读取 [变更交付检查](../../../guides/change-readiness.md)。同 runId 执行 validate/review/status；未验证项不以 mock、本机缓存、DEV 成功或文件已生成替代。配置先确认负责人和实际授权，不擅改运维文件。
+
+巡检和后续复验沿用任务 runId。工具完成与风险通过需分开报告，先列异常类型、文件和窗口行号，修复效果单独验证。涉及事务跨服务时用包含调用方和客户端声明的模块执行 B20，关注调用链未解析提示，B21 仅检查支持的 HTTP 用法。

@@ -65,7 +65,9 @@ wl-skills-bd codegen apply wl-contract.json \
 生成边界：
 
 - CreateDTO 不含 id、租户、软删、版本和审计字段；UpdateDTO 强制 id/revision，业务字段使用 Patch 语义。
-- 每个顶层业务字段必须显式声明 `writable`；命令请求字段必须由 patch.fromRequest 或已确认实现消费。
+- 每个顶层业务字段必须显式声明 `writable`。命令业务字段由 `patch.fromRequest` 消费，单条修改的 `expectedRevision` 只用于比较版本。
+- 标准修改提交编辑时的 `revision`。单条 POST、PUT 或 PATCH 命令也需要拒绝过期提交时，在 `requestFields` 添加 `{"name":"expectedRevision","javaType":"Integer","required":true,"comment":"编辑时版本"}`。主键从路径或请求体获取，不能把同一个版本用于多条记录。
+- 生成服务先核对提交快照和查询版本，再将同一快照传入原子 SQL。并发冲突或更新行数不等于 1 时抛错。响应丢失后先回读，不要把最新版本塞回旧请求自动重试。未声明快照的旧命令仍遵循原有状态前置条件，不能据此承诺抵御串行重放。新增、批量和外部副作用按各自契约验证。
 - PageDTO 的 JSON body 同时承载 current/size 与查询条件；命令统一使用 OperationRequestDTO，不生成散落 RequestParam。
 - VO/PageVO 不继承 Entity；返回字段只能来自契约白名单。详情 VO 固定返回 revision，完成乐观锁读写闭环。
 - Service 从 `AuthUtil` 取租户；更新/软删走显式原子 SQL，同时限定 ID、COMPANY_ID、DELETE_FLAG=1、REVISION 并检查影响行数。

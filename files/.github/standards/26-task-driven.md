@@ -24,7 +24,10 @@ discover → context → validate → plan → approval → apply → verify
 
 强制约束：
 
-- `task` 只输出计划，不读取目标源码、不写文件、不连接数据库、不调用外部系统。
+- `route` 和 `explain` 只读。`task` 读取任务输入、生成快照并记录计划，不修改业务文件、不连接数据库或外部系统。
+- 同一任务用 `--run-id`、MCP 的 `runId` 或 `WL_TASK_RUN_ID` 串联。省略标识仅兼容单一计划、匹配的工具和范围，多任务禁止猜测关联。用 `status --run-id <id>` 核对实际检查与待补证据。
+- 修复与重构包含 B20、B21，事务调用链的依据来自实际 Java 源码。字段变更同时要求注释时保留迁移与数据库检查，并追加 B12、J2。纯日志巡检只检查明确的本地日志窗口，不替代修复和业务复验。
+- `validate --strict` 要求检查通过且验证证据完整。快照预算不足、变更基线缺失或关键调用链未解析时，收窄到包含相关依赖的模块并核实缺失证据。
 - CLI `task --apply` 必须失败；MCP Schema 不暴露 `apply`。
 - 新接口、字段、业务命令统一修改 `wl-contract.json`，分别使用 `customOperations/relations/export`、`fields/alter` 等机器契约表达。
 - 实际写入只允许走现有 codegen/safe-fix/config 计划链，禁止另建字符串拼接式 Java patch 引擎。
@@ -53,20 +56,20 @@ discover → context → validate → plan → approval → apply → verify
 | 任务类型 | 名称 | 模式 | 典型触发词 | 计划规则/质量门 | 原工具 |
 |---|---|---|---|---|---|
 | new-service | 新开发完整后端服务 | full | 新开发/新建服务/全套CRUD | B1/B2/B3/B4/B5/B7/B8/B12/B17/B18/B20/B24/B25/B26/B27/B28/B29/B30/B31/B32/B33/B34/J1/J2/J3/J8 | codegen/validate/contract/permissions |
-| add-api | 加一个接口/方法 | incremental-contract | 加接口/加方法/加一个 | B1/B2/B5/B8/B12/B20/B24/B25/B26/B30/B31/B32/B34 | codegen/validate/contract |
+| add-api | 加一个接口/方法 | incremental-contract | 加接口/加方法/加一个 | B1/B2/B5/B8/B12/B18/B20/B24/B25/B26/B30/B31/B32/B34 | codegen/validate/contract |
 | add-field | 加字段落库 | incremental-contract | 加字段/落库/加列 | B3/B4/B7/B18/B25/B26/B31 | codegen/validate/db |
-| add-business-cmd | 加业务命令/状态机 | incremental-contract | 加业务命令/状态机/加submit | B5/B8/B17/B20/B24/B25/B26/B31/B34 | codegen/validate/contract |
-| fix-bug | 修 bug/修复问题 | fix | 改bug/修复/fix | B3/B5/B7/B8/B17/B18/B24/B25/B26/B28/B30/B31/B32/B33/B34 | validate/fix/troubleshoot |
-| refactor | 重构/优化 | fix | 重构/优化/refactor | B5/B6/B8/B9/B10/B11/B12/B23/B24/B25/B26/B28/B30/B31/B32/B33/B34/J1/J2/J3/J8 | validate/fix |
+| add-business-cmd | 加业务命令/状态机 | incremental-contract | 加业务命令/状态机/加submit | B5/B8/B17/B18/B20/B24/B25/B26/B31/B34 | codegen/validate/contract |
+| fix-bug | 修 bug/修复问题 | fix | 改bug/修复/fix | B3/B5/B7/B8/B17/B18/B20/B21/B24/B25/B26/B28/B30/B31/B32/B33/B34 | validate/fix/troubleshoot |
+| refactor | 重构/优化 | fix | 重构/优化/refactor | B5/B6/B8/B9/B10/B11/B12/B18/B20/B21/B23/B24/B25/B26/B28/B30/B31/B32/B33/B34/J1/J2/J3/J8 | validate/fix |
 | audit | 审计/体检 | readonly | 审计/体检/检查 | B1/B2/B3/B4/B5/B6/B7/B8/B9/B10/B11/B12/B13/B14/B15/B16/B17/B18/B19/B20/B21/B22/B23/B24/B25/B26/B27/B28/B29/B30/B31/B32/B33/B34/J1/J2/J3/J4/J5/J8 | doctor/validate |
 | config-op | 配置/环境/部署 | config | 配置/环境/部署 | 见 task 回执 requiredChecks | config/troubleshoot |
 | generate-tests | 生成行为契约测试 | readonly | 生成单元测试/生成单测/补覆盖率 | B1/B5/B24/B25/B32/B34/J8 | test/validate |
-| integration-adapter | MQ/HTTP 集成适配 | readonly | mq 对接/接入 mq/消息封装 | B20/B21/B28/B32/B33/B34/J1/J8 | integration/review |
+| integration-adapter | MQ/HTTP 集成适配 | readonly | mq 对接/接入 mq/消息封装 | B18/B20/B21/B28/B32/B33/B34/J1/J8 | integration/review |
 | project-context | 模块上下文治理 | readonly | 模块上下文/查关联服务/生成前去重 | 见 task 回执 requiredChecks | catalog/context |
 | extract-business-doc | 反向抽取业务文档 | readonly | 抽取业务文档/业务理解/接手陌生模块 | 见 task 回执 requiredChecks | context |
 | data-safety | 数据与缓存安全 | readonly | 缺 ttl/没有 ttl/缓存安全 | B13/B14/B15/B16/B17/B18/B19/B25 | validate/fix |
 
-表格表示判定与计划，具体范围、资产缺口、待补输入和实际验证状态以 task/status 回执为准。反向业务文档抽取目前只有骨架指导，缺少语义执行器时明确报告 gap。
+表格表示判定与计划，具体范围、资产缺口、待补输入和实际验证状态以 task/status 回执为准。反向业务文档抽取支持按当前模块定位 Java 和 Mapper XML 行号，缺少模块信息时提示 needs-context。已定位来源后，业务语义仍列为待核验。
 <!-- wl-bd-task-types:end -->
 
 规则子集用于单点任务的快速反馈，不替代发布前全量质量门。

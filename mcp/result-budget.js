@@ -151,7 +151,7 @@ function compactValue(value, controls, state, depth = 0) {
 function scalarSummary(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const output = {};
-  const preferred = new Set(["ok", "state", "mode", "status", "reason", "planHash", "runId", "executionStatus", "validationStatus", "contractId", "module", "error", "warn", "total", "issueCount", "scenarioCount", "durationMs"]);
+  const preferred = new Set(["ok", "state", "mode", "status", "reason", "planHash", "runId", "eventId", "historyOnly", "ready", "executionStatus", "validationStatus", "contractId", "module", "error", "warn", "total", "issueCount", "scenarioCount", "durationMs"]);
   for (const [key, item] of Object.entries(value)) {
     if (preferred.has(key) && (item === null || ["string", "number", "boolean"].includes(typeof item))) output[key] = item;
   }
@@ -159,6 +159,68 @@ function scalarSummary(value) {
     if (value[key] && typeof value[key] === "object") output[key] = value[key];
   }
   return output;
+}
+
+// Keep the earliest failed or unresolved step even when a later step passed.
+// Match the actual plan revision so a stale attempt cannot impersonate a retry.
+function attentionSummary(source) {
+  const steps = source.taskSteps || [];
+  const open = steps.filter(step => !["passed", "not-applicable"].includes(step.validationStatus));
+  const focus = open.find(step => step.validationStatus === "failed") || open[0];
+  if (!focus) return {};
+  const attempts = (source.tools || []).filter(tool => tool.kind === "tool-finished" && tool.stepId && tool.stepId === focus.stepId
+    && (!focus.planEventId || tool.planEventId === focus.planEventId));
+  const tool = attempts.findLast(item => item.validationStatus === "failed") || attempts.at(-1);
+  const failed = tool?.checks?.find(check => check.status === "failed");
+  const gap = focus.scopeGaps?.[0];
+  const target = gap?.file || gap?.path || focus.targets?.[0];
+  const reason = failed?.reason || gap?.reason || (focus.planStale ? "原输入已变化，请重新判定" : focus.pendingChecks?.[0]);
+  return { stepCount: steps.length, openStepCount: open.length, attention: {
+    stepId: focus.stepId, planEventId: focus.planEventId, eventId: tool?.eventId, task: truncateUtf8(focus.task || "", 150), validationStatus: focus.validationStatus,
+    tool: tool?.tool, check: failed?.id || focus.pendingChecks?.[0],
+    ...(typeof target === "string" && byteLength(target) <= 260 ? { target } : {}),
+    ...(reason ? { reason: truncateUtf8(String(reason), 200) } : {}),
+    next: focus.planStale ? "重新判定后复验" : failed ? "修复后复验该步骤" : "核对该步骤未验证的范围",
+  } };
+}
+
+// Preserve enough of a routed task to continue without another tool call.
+// Counts expose omitted entries. Never cut a path or an argv into a fake one.
+function taskSummary(source, controls) {
+  const item = source.decision;
+  if (!item || typeof item !== "object") return {};
+  const bounded = (items, count = controls.maxItems) => (items || []).slice(0, Math.min(count, controls.maxItems));
+  const actions = bounded(source.notice?.nextActions, 3).map(({ code, message }) => ({ code, message: truncateUtf8(message || "", 240) }));
+  const files = item.requiredFiles || [];
+  const decision = {
+    status: item.status, action: item.action, selectedSkills: bounded(item.selectedSkills),
+    ...(item.projectPolicies?.length ? { projectPolicies: bounded(item.projectPolicies, 3) } : {}),
+    ...(item.status === "matched" && item.suggestedTools?.length ? { suggestedTools: bounded(item.suggestedTools) } : {}),
+    ...(item.readbackScope ? { readbackScope: item.readbackScope } : {}),
+    reasons: bounded(item.reasons, 3).map(reason => truncateUtf8(reason, 160)),
+    ...(item.reason ? { reason: truncateUtf8(item.reason, 320) } : {}),
+    missingInputs: bounded(item.missingInputs, 3), requiredFiles: [], requiredFilesTotal: files.length,
+    requiredRules: bounded(item.requiredRules), requiredRulesTotal: item.requiredRules?.length || 0,
+    requiredChecks: bounded(item.requiredChecks), requiredChecksTotal: item.requiredChecks?.length || 0,
+  };
+  const result = { taskId: source.taskId, taskName: source.taskName, ready: source.ready, decision,
+    nextActions: actions, pendingChecks: bounded(source.pendingChecks), pendingChecksTotal: source.pendingChecks?.length };
+  if (source.projectAudit) result.projectAudit = source.projectAudit;
+  // Reserve space for at least one complete skill file, the user-facing
+  // receipt and the cursor itself, even when the host requests 4 KiB.
+  const limit = controls.maxBytes - 1550;
+  if (byteLength(result) > limit - 320) {
+    result.nextActions = actions.slice(0, 1);
+    decision.requiredChecks = decision.requiredChecks.slice(0, 8);
+    decision.missingInputs = decision.missingInputs.filter(value => byteLength(value) <= 120);
+  }
+  let bytes = byteLength(result);
+  for (const file of bounded(files)) {
+    bytes += byteLength(JSON.stringify(file)) + 1;
+    if (bytes > limit) break;
+    decision.requiredFiles.push(file);
+  }
+  return result;
 }
 
 function normalizeControls(response = {}) {
@@ -169,9 +231,24 @@ function normalizeControls(response = {}) {
   };
 }
 
+// Retain whole anchors under compact budgets. A clipped path cannot be opened.
+function contextSummary(source, controls) {
+  const result = { module: source.module, boundaryStatus: source.boundaryStatus, refreshCommand: source.refreshCommand };
+  if (source.businessSources) {
+    const { anchors, ...summary } = source.businessSources;
+    const kept = [];
+    for (const item of anchors.slice(0, controls.maxItems)) {
+      if (byteLength([...kept, item]) <= controls.maxBytes / 4) kept.push(item);
+    }
+    result.businessSources = { ...summary, anchors: kept, totalAnchors: anchors.length };
+  }
+  return result;
+}
+
 function applyResultBudget(toolName, response, result) {
   const controls = normalizeControls(response);
   const original = typeof result === "string" ? { text: result } : result;
+  const attention = toolName === "wls_be_task" ? attentionSummary(original.structuredContent || {}) : {};
   const beforeBytes = byteLength({ text: original.text || "", structuredContent: original.structuredContent || {} });
   const state = { truncated: false };
   let text = compactValue(String(original.text || ""), controls, state);
@@ -198,7 +275,13 @@ function applyResultBudget(toolName, response, result) {
     returnedBytes: controls.maxBytes,
     estimatedTokens: Math.ceil(controls.maxBytes / 4),
   };
-  structuredContent = { ...structuredContent, response: responseMeta };
+  if (toolName === "wls_be_task" && !structuredContent.decision && original.structuredContent?.decision) {
+    Object.assign(structuredContent, taskSummary(original.structuredContent, controls));
+  }
+  if (toolName === "wls_be_context" && original.structuredContent && state.truncated) {
+    Object.assign(structuredContent, contextSummary(original.structuredContent, controls));
+  }
+  structuredContent = { ...structuredContent, ...attention, response: responseMeta };
   returnedBytes = byteLength({ text, structuredContent });
   if (returnedBytes > controls.maxBytes) {
     if (!stored) {
@@ -208,14 +291,23 @@ function applyResultBudget(toolName, response, result) {
       responseMeta.storedBytes = stored.bytes;
       responseMeta.storedComplete = stored.complete;
     }
-    const essential = {};
-    for (const key of ["ok", "state", "status", "reason", "planHash", "runId", "executionStatus", "validationStatus"]) {
+    const essential = { ...attention };
+    if (toolName === "wls_be_context" && original.structuredContent) {
+      const summary = contextSummary(original.structuredContent, controls);
+      if (byteLength(summary) < controls.maxBytes / 2) Object.assign(essential, summary);
+    }
+    for (const key of ["ok", "state", "status", "reason", "planHash", "runId", "eventId", "historyOnly", "ready", "executionStatus", "validationStatus"]) {
       if (Object.hasOwn(structuredContent, key)) {
         const value = structuredContent[key];
         if (value === null || ["string", "number", "boolean"].includes(typeof value)) {
           essential[key] = typeof value === "string" ? truncateUtf8(value, 160) : value;
         }
       }
+    }
+    if (toolName === "wls_be_task" && original.structuredContent?.decision) {
+      const summary = taskSummary(original.structuredContent, controls);
+      if (byteLength({ ...essential, ...summary, response: responseMeta }) < controls.maxBytes - 350)
+        Object.assign(essential, summary);
     }
     structuredContent = { ...essential, response: responseMeta };
     const available = controls.maxBytes - byteLength({ text: "", structuredContent }) - 32;

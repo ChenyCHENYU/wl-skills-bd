@@ -70,7 +70,11 @@ try {
   assert.strictEqual(json(run("explain", "--input", "后端未知规则")).decision.status, "gap");
   assert.strictEqual(json(run("task", "--list")).list.length, 13);
   assert.strictEqual(run("task", "--type", "add-api", "--apply").status, 1);
-  assert.strictEqual(json(run("task", "--type", "extract-business-doc")).decision.status, "gap");
+  const business = json(run("task", "--type", "extract-business-doc"));
+  assert.strictEqual(business.decision.status, "needs-context");
+  assert.ok(business.decision.missingInputs.includes("catalog.config.json"));
+  assert.strictEqual(business.ready, false);
+  json(run("task", "--input", "Java 未知规则"));
   json(run("task", "--input", "后端未知规则"));
   assert.ok(observation.listGaps(runtime.options(root)).length >= 2);
 

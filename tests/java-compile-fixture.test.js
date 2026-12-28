@@ -49,7 +49,7 @@ const commonStubs = {
   "com/baomidou/mybatisplus/annotation/Version.java": `package com.baomidou.mybatisplus.annotation; public @interface Version {}`,
   "com/jhict/common/core/entity/CoreEntity.java": `package com.jhict.common.core.entity; public class CoreEntity { private String id; private String companyId; public String getId(){return id;} public void setId(String value){id=value;} public String getCompanyId(){return companyId;} public void setCompanyId(String value){companyId=value;} }`,
   "com/jhict/common/core/entity/ApiResult.java": `package com.jhict.common.core.entity; public class ApiResult<T> { public static <T> ApiResult<T> success(String message, T data){return new ApiResult<T>();} }`,
-  "com/jhict/common/core/util/ServiceAssert.java": `package com.jhict.common.core.util; public final class ServiceAssert { public static void isTrue(boolean value,String message){} public static void isNotNull(Object value,String message){} }`,
+  "com/jhict/common/core/util/ServiceAssert.java": `package com.jhict.common.core.util; import com.jhict.common.core.exception.ServiceException; public final class ServiceAssert { public static void isTrue(boolean value,String message){if(!value) throw new ServiceException(message);} public static void isNotNull(Object value,String message){isTrue(value != null, message);} }`,
   "com/jhict/common/core/exception/ServiceException.java": `package com.jhict.common.core.exception; public class ServiceException extends RuntimeException { public ServiceException(String message){super(message);} }`,
   "com/jhict/common/auth/util/AuthUtil.java": `package com.jhict.common.auth.util; public final class AuthUtil { public static String getLoginCompanyId(){return "company";} }`,
   "com/jhict/common/auth/util/EntityUtil.java": `package com.jhict.common.auth.util; public final class EntityUtil { public static void setCreateProp(Object value){} public static void setUpdateProp(Object value){} }`,
@@ -122,7 +122,7 @@ const commonStubs = {
 const modelStubs = {
   "com/jhict/mdm/api/entity/feature/MdmFeatureCategory.java": `package com.jhict.mdm.api.entity.feature; import com.jhict.common.core.entity.CoreEntity; public class MdmFeatureCategory extends CoreEntity { private Integer deleteFlag; private Integer revision; public Integer getRevision(){return revision;} public void setRevision(Integer value){revision=value;} public Integer getDeleteFlag(){return deleteFlag;} public void setDeleteFlag(Integer value){deleteFlag=value;} }`,
   "com/jhict/mdm/api/dto/feature/MdmFeatureCategoryCreateDTO.java": `package com.jhict.mdm.api.dto.feature; public class MdmFeatureCategoryCreateDTO { public void setCategoryCode(String value){} public void setCategoryName(String value){} }`,
-  "com/jhict/mdm/api/dto/feature/MdmFeatureCategoryUpdateDTO.java": `package com.jhict.mdm.api.dto.feature; public class MdmFeatureCategoryUpdateDTO { public String getId(){return "id";} public Integer getRevision(){return 0;} }`,
+  "com/jhict/mdm/api/dto/feature/MdmFeatureCategoryUpdateDTO.java": `package com.jhict.mdm.api.dto.feature; public class MdmFeatureCategoryUpdateDTO { private String id; private Integer revision; public String getId(){return id;} public void setId(String value){id=value;} public Integer getRevision(){return revision;} public void setRevision(Integer value){revision=value;} }`,
   "com/jhict/mdm/api/dto/feature/MdmFeatureCategoryPageDTO.java": `package com.jhict.mdm.api.dto.feature; public class MdmFeatureCategoryPageDTO { public long getCurrent(){return 1L;} public long getSize(){return 20L;} }`,
   "com/jhict/mdm/api/vo/feature/MdmFeatureCategoryVO.java": `package com.jhict.mdm.api.vo.feature; public class MdmFeatureCategoryVO {}`,
   "com/jhict/mdm/api/vo/feature/MdmFeatureCategoryPageVO.java": `package com.jhict.mdm.api.vo.feature; public class MdmFeatureCategoryPageVO {}`,
@@ -131,7 +131,8 @@ const modelStubs = {
 const extensionModelStubs = {
   "com/jhict/sale/api/entity/order/SaleOrderMaster.java": `package com.jhict.sale.api.entity.order; import com.jhict.common.core.entity.CoreEntity; public class SaleOrderMaster extends CoreEntity { private Integer deleteFlag; private Integer revision; private String status; private String approvalOpinion; public Integer getRevision(){return revision;} public void setRevision(Integer value){revision=value;} public Integer getDeleteFlag(){return deleteFlag;} public void setDeleteFlag(Integer value){deleteFlag=value;} public String getStatus(){return status;} public void setStatus(String value){status=value;} public String getApprovalOpinion(){return approvalOpinion;} public void setApprovalOpinion(String value){approvalOpinion=value;} }`,
   "com/jhict/sale/api/dto/order/SaleOrderMasterCreateDTO.java": `package com.jhict.sale.api.dto.order; public class SaleOrderMasterCreateDTO { public void setOrderNo(String value){} public void setCustomerName(String value){} }`,
-  "com/jhict/sale/api/dto/order/SaleOrderMasterUpdateDTO.java": `package com.jhict.sale.api.dto.order; public class SaleOrderMasterUpdateDTO { public String getId(){return "id";} public Integer getRevision(){return 0;} }`,
+  "com/jhict/sale/api/dto/order/SaleOrderMasterUpdateDTO.java": `package com.jhict.sale.api.dto.order; public class SaleOrderMasterUpdateDTO { private String id; private Integer revision; public String getId(){return id;} public void setId(String value){id=value;} public Integer getRevision(){return revision;} public void setRevision(Integer value){revision=value;} }`,
+  "com/jhict/sale/api/dto/order/SaleOrderMasterReviseRequestDTO.java": `package com.jhict.sale.api.dto.order; public class SaleOrderMasterReviseRequestDTO { private Integer version; public Integer getExpectedRevision(){return version;} public void setExpectedRevision(Integer value){version=value;} }`,
   "com/jhict/sale/api/dto/order/SaleOrderMasterPageDTO.java": `package com.jhict.sale.api.dto.order; public class SaleOrderMasterPageDTO { public long getCurrent(){return 1L;} public long getSize(){return 20L;} }`,
   "com/jhict/sale/api/dto/order/SaleOrderMasterApproveRequestDTO.java": `package com.jhict.sale.api.dto.order; public class SaleOrderMasterApproveRequestDTO { private String opinion; public String getOpinion(){return opinion;} public void setOpinion(String value){opinion=value;} }`,
   "com/jhict/sale/api/dto/order/SaleOrderMasterBatchCancelRequestDTO.java": `package com.jhict.sale.api.dto.order; public class SaleOrderMasterBatchCancelRequestDTO { private java.util.List<String> ids; public java.util.List<String> getIds(){return ids;} public void setIds(java.util.List<String> value){ids=value;} }`,
@@ -170,6 +171,12 @@ try {
     "sale-order-master.contract.json",
   ), "utf8"));
   extensionContract.customOperations[0].method = "PATCH";
+  extensionContract.customOperations.push({
+    name: "revise", summary: "修改意见", method: "PATCH", path: "revise/{id}",
+    permission: "sale_order_master_revise", kind: "command",
+    requestFields: [{ name: "expectedRevision", javaType: "Integer", comment: "编辑时版本", required: true }],
+    patch: [{ field: "approvalOpinion", value: "edited" }],
+  });
   const extensionContractFile = path.join(extensionRoot, "sale-order.contract.json");
   fs.writeFileSync(extensionContractFile, `${JSON.stringify(extensionContract, null, 2)}\n`, "utf8");
   const extensionPlan = buildPlan(extensionContractFile, { projectRoot: extensionRoot });
@@ -188,9 +195,13 @@ try {
   const extensionMain = javaFiles(path.join(extensionRoot, "src", "main", "java"))
     .filter((file) => !file.includes(`${path.sep}api${path.sep}`));
   const extensionTests = javaFiles(path.join(extensionRoot, "src", "test", "java"));
-  compile("extension-service", [...commonFiles, ...extensionStubFiles, ...extensionMain, ...extensionTests]);
+  const probe = path.join(__dirname, "fixtures", "VersionReplay.java");
+  compile("extension-service", [...commonFiles, ...extensionStubFiles, ...extensionMain, ...extensionTests, probe]);
+  const replay = spawnSync("java", ["-cp", path.join(tempRoot, "classes-extension-service"), "VersionReplay"],
+    { encoding: "utf8", timeout: 15000 });
+  assert.strictEqual(replay.status, 0, `生成服务的提交版本冲突验证失败：\n${replay.stdout}\n${replay.stderr}`);
 } finally {
   fs.rmSync(tempRoot, { recursive: true, force: true });
 }
 
-console.log("✅ java fixture：标准 CRUD 与 PATCH/body/none/batch/relation/export 扩展产物通过 Java 8 真编译");
+console.log("✅ java fixture：标准 CRUD 与扩展产物通过 Java 8 编译，生成服务拒绝并发冲突、原版本重放与异常更新行数");

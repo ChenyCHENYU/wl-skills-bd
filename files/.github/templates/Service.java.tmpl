@@ -118,16 +118,19 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
      * <p>在登录租户内读取有效记录；以客户端 revision 原子更新，本地事务失败整体回滚。
      * <p>空字段保持原值；不允许覆盖租户、创建审计与软删除标记。
      *
-     * @param dto 修改参数（必须含 id）
-     * @throws ServiceException 当 id 为空 或 记录不存在
+     * @param dto 修改参数（必须含 id 和编辑时的 revision）
+     * @throws ServiceException 当主键或版本为空、记录不存在或版本冲突
      */
     @Transactional(rollbackFor = Exception.class)
     public void updateById({{Entity}}UpdateDTO dto) {
         ServiceAssert.isTrue(Objects.nonNull(dto.getId()), "主键不能为空");
-        ServiceAssert.isTrue(Objects.nonNull(dto.getRevision()), "版本号不能为空");
+        final Integer expectedRevision = dto.getRevision();
+        ServiceAssert.isTrue(Objects.nonNull(expectedRevision), "版本号不能为空");
         {{Entity}} entity =
                 baseMapper.selectActiveById(dto.getId(), AuthUtil.getLoginCompanyId());
         ServiceAssert.isNotNull(entity, "{{apiDesc}}不存在");
+        ServiceAssert.isTrue(
+                Objects.equals(expectedRevision, entity.getRevision()), "数据已更新，请重新查询后核对");
         BeanUtil.copyProperties(
                 dto,
                 entity,
@@ -157,7 +160,7 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
 {{/updateBusinessKeys}}
         EntityUtil.setUpdateProp(entity);
         int updated =
-                baseMapper.updateAtomic(entity, AuthUtil.getLoginCompanyId(), dto.getRevision());
+                baseMapper.updateAtomic(entity, AuthUtil.getLoginCompanyId(), expectedRevision);
         ServiceAssert.isTrue(updated == 1, "修改失败，数据可能已被其他用户更新");
     }
 
@@ -318,8 +321,16 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
     @Transactional(rollbackFor = Exception.class)
     public void {{methodName}}({{serviceParamsJoined}}) {
 {{#implementationReady}}
+{{#clientRevision}}
+        final Integer expectedRevision = request.getExpectedRevision();
+        ServiceAssert.isTrue(Objects.nonNull(expectedRevision), "版本号不能为空");
+{{/clientRevision}}
         {{Entity}} entity = baseMapper.selectActiveById({{idExpression}}, AuthUtil.getLoginCompanyId());
         ServiceAssert.isNotNull(entity, "{{apiDesc}}不存在");
+{{#clientRevision}}
+        ServiceAssert.isTrue(
+                Objects.equals(expectedRevision, entity.getRevision()), "数据已更新，请重新查询后核对");
+{{/clientRevision}}
 {{#preconditions}}
         {{java}};
 {{/preconditions}}
@@ -328,7 +339,7 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
 {{/patchLines}}
         EntityUtil.setUpdateProp(entity);
         int updated =
-                baseMapper.updateAtomic(entity, AuthUtil.getLoginCompanyId(), entity.getRevision());
+                baseMapper.updateAtomic(entity, AuthUtil.getLoginCompanyId(), {{revisionExpression}});
         ServiceAssert.isTrue(updated == 1, "{{summary}}失败，数据可能已被其他用户更新");
 {{/implementationReady}}
 {{^implementationReady}}

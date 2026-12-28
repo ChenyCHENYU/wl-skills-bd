@@ -9,6 +9,10 @@ const { hashFile } = require("../lib/manifest");
 const { collectMavenChangeEvidence, inspectChangeReadiness, checkOwnership, EVIDENCE } = require("../lib/change-readiness");
 const { jar, mavenConsole, releaseNote } = require("./fixtures/change-readiness-evidence");
 const springImports = [
+  "org.junit.jupiter.api.Test",
+  "org.junit.jupiter.api.Assertions",
+  "static org.junit.jupiter.api.Assertions.*",
+  "static org.assertj.core.api.Assertions.assertThat",
   "org.springframework.boot.test.context.SpringBootTest",
   "org.springframework.beans.factory.annotation.Autowired",
   "org.springframework.context.ApplicationContext",
@@ -96,9 +100,14 @@ test("Spring 回执同一执行用例须把正向断言绑定到受影响真实 
   assert.match(check("assertNotNull(context.getBean(Client.class));", undefined, undefined,
     springImports.replace("org.springframework.boot.test.context.SpringBootTest", "demo.SpringBootTest")).findings[0]?.message, /正向实例断言/);
   assert.match(check("assertNotNull(context.getBean(Client.class));", undefined, "@MockBean Client mock; @Autowired ApplicationContext context;").findings[0]?.message, /mock替换/);
+  assert.match(check("assertNotNull(context.getBean(Client.class));", undefined,
+    "@Autowired ApplicationContext context; static void assertNotNull(Object ignored) {}").findings[0]?.message, /正向实例断言/);
+  assert.match(check("assertNotNull(context.getBean(Client.class));", undefined, undefined,
+    springImports.replace("org.junit.jupiter.api.Test", "demo.Test")).findings[0]?.message, /正向实例断言/);
+  assert.match(check("demo.Assertions.assertNotNull(context.getBean(Client.class));").findings[0]?.message, /正向实例断言/);
   for (const body of [
     "Assertions.assertNotNull(this.context.getBean(Client.class));",
-    'assertNotNull("bean", context.getBean(Client.class));',
+    'org.junit.Assert.assertNotNull("bean", context.getBean(Client.class));',
     "assertSame(expected, context.getBean(demo.Client.class));",
     "assertInstanceOf(Client.class, context.getBean(Client.class));",
     'assertThat(context.getBean(Client.class)).as("client").isNotNull();',
@@ -134,8 +143,8 @@ test("消费端独立仓库证据必须包含自己的 Maven 阶段和实际 GAV
   f.write(report, '<testsuite><testcase classname="demo.ConsumerTest" name="readsApi"/></testsuite>');
   f.proof["dependency-clean-build"] = { consumerPomRef: consumer, executionRef: ref,
     requiredArtifacts: [{ coordinate: "demo:api:2", path: artifact, sha256: f.hash(artifact) }] };
-  function check({ pom = consumer, path = artifact, args = ["verify", `-Dmaven.repo.local=${repo}`], junit = report, downloaded = gav } = {}) {
-    f.write(consoleRef, mavenConsole("test", "service", downloaded, pom));
+  function check({ modifyLog = log => log, pom = consumer, path = artifact, args = ["verify", `-Dmaven.repo.local=${repo}`], junit = report, downloaded = gav } = {}) {
+    f.write(consoleRef, modifyLog(mavenConsole("test", "service", downloaded, pom)));
     f.write(ref, { schemaVersion: 1, kind: "test-execution", bindingId: "change-readiness", executedAt: new Date().toISOString(),
       command: `mvn ${args.join(" ")}`, argv: args, exitCode: 0, inputs: { [consumer]: f.hash(consumer) },
       tests: { total: 1, failures: 0, errors: 0, skipped: 0 }, reports: [{ path: junit, sha256: f.hash(junit) }],
@@ -152,6 +161,13 @@ test("消费端独立仓库证据必须包含自己的 Maven 阶段和实际 GAV
   assert.match(check({ args: ["-pl", "unrelated", "validate", `-Dmaven.repo.local=${repo}`] }).findings[0].message, /test\/package\/verify/);
   assert.match(check({ args: ["verify", "-Dmaven.repo.local=target/missing"] }).findings[0].message, /仓库不存在/);
   assert.match(check({ downloaded: gav + ".old" }).findings[0].message, /缺少实际坐标下载记录/);
+  for (const modifyLog of [
+    log => log.replace("https://repo.invalid/", "file:///tmp/stale-cache/"),
+    log => log.replace("surefire:3.5.4:test", "failsafe:3.5.4:integration-test"),
+    log => log.replace("[INFO] BUILD SUCCESS", "[INFO] No tests to run.\n[INFO] BUILD SUCCESS"),
+  ]) assert.equal(check({ modifyLog }).state, "unverified");
+  assert.equal(check({ args: ["-o", "verify", `-Dmaven.repo.local=${repo}`] }).state, "unverified");
+  assert.equal(check({ modifyLog: log => log + "[INFO] --- surefire:3.5.4:test @ unrelated ---\n[INFO] No tests to run.\n" }).state, "evidence-consistent");
   const foreign = "apps/other/target/surefire-reports/result.xml";
   f.write(foreign, fs.readFileSync(path.join(f.root, report), "utf8"));
   assert.match(check({ junit: foreign }).findings[0].message, /JUnit 报告须来自消费端/);

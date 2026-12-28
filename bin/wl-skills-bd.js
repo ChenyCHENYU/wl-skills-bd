@@ -9,9 +9,12 @@ const collaboration = require("../lib/collaboration");
 const { loadContract } = require("../lib/contract");
 const { runDoctor } = require("../lib/doctor");
 const installer = require("../lib/installer");
+const { inspectMcpConfiguration } = require("../lib/mcp-config.cjs");
+const { requestedMcp } = require("../lib/project-integration.cjs");
 const { resolveWithin, writeTextAtomic } = require("../lib/manifest");
 const { formatReport } = require("../lib/reporters");
 const safeFix = require("../lib/safe-fix");
+const { repairFailure } = require("../lib/file-transaction");
 const permissionExport = require("../lib/permission-export");
 const { normalizeArguments, commandPositionals } = require("../lib/cli-arguments");
 const { renderCommandHelp, createCommandDispatcher } = require("../lib/cli-catalog");
@@ -50,7 +53,7 @@ function printJson(value) {
 
 
 function printPlan(plan) {
-  console.log(`配置：${path.relative(plan.projectRoot, plan.configFile)} → ${plan.installOptions.integration} / ${plan.installOptions.hosts.join(",")} / MCP=${plan.installOptions.mcp}`);
+  console.log(`配置：${plan.configuration.rel} → ${plan.integration.integration} / ${plan.integration.hosts.join(",")} / MCP：${plan.mcp.hosts.join(",") || "未选用"}`);
   const labels = {
     add: "+ 新增",
     update: "~ 更新",
@@ -63,7 +66,7 @@ function printPlan(plan) {
   for (const item of plan.actions) {
     console.log(`${labels[item.action] || item.action}  ${item.rel}`);
   }
-  for (const item of plan.mcpDiagnostics || []) console.log(`MCP: ${item.message || item.reason || JSON.stringify(item)}`);
+  for (const item of plan.mcp.diagnostics) console.log(`MCP ${item.hostId}：${item.status === "unsupported-manual" ? "请在客户端手动配置服务" : item.message || item.reason}`);
   console.log(`\n汇总：${JSON.stringify(plan.summary)}`);
 }
 
@@ -102,17 +105,20 @@ function printCodegenPlan(plan) {
 }
 
 function commandInstall(command, args) {
+  const mcp = requestedMcp(args);
+  commandPositionals(args, ["--target", "--hosts", "--editor", "--integration", "--plan-hash"],
+    ["--mcp", "--no-mcp", "--dry-run", "--json", "--confirm", "--force", "--allow-production-writes"], 0);
   const root = targetRoot(args);
   const dryRun = has(args, "--dry-run");
   const force = has(args, "--force");
-  if (has(args, "--mcp") && has(args, "--no-mcp")) throw new Error("--mcp 与 --no-mcp 不可同时使用");
-  const plan = installer.buildPlan(root, { hosts: option(args, "--hosts"), editor: option(args, "--editor"), integration: option(args, "--integration"), mcp: has(args, "--no-mcp") ? false : has(args, "--mcp") ? true : undefined });
+  const plan = installer.buildPlan(root, { hosts: option(args, "--hosts"), editor: option(args, "--editor"), integration: option(args, "--integration"), mcp });
+  const publicPlan = installer.publicInstallPlan(plan);
   const preview = command === "diff" || dryRun || !has(args, "--confirm");
   if (preview) {
-    if (has(args, "--json")) printJson(installer.publicInstallPlan(plan));
+    if (has(args, "--json")) printJson(publicPlan);
     else {
       console.log(`[wl-skills-bd] ${command} → ${root} (preview)\n`);
-      printPlan(plan);
+      printPlan(publicPlan);
       console.log(`planHash: ${plan.planHash}`);
     }
   }
@@ -126,14 +132,25 @@ function commandInstall(command, args) {
     force,
     allowProductionWrites: has(args, "--allow-production-writes"),
   });
-  if (has(args, "--json")) printJson({ plan: installer.publicInstallPlan(plan), result });
+  if (result.ok) result.mcp = publicPlan.mcp.hosts.map(host => {
+    const { status, connection } = inspectMcpConfiguration({ projectRoot: root, packageName: pkg.name, host });
+    return { host, status, connection };
+  });
+  if (has(args, "--json")) printJson({ plan: publicPlan, result });
   else if (result.blocked && result.blocked.length) {
-    console.error("\n存在本地修改冲突，本次零写入。请先处理 diff；确需覆盖时使用 --force，原文件会备份。");
+    console.error("存在本地修改冲突，本次未写入。请先核对 " + result.blocked.map(item => item.rel).join("、"));
+    if (result.blocked.some(item => item.managedMcp)) console.error("已保留自定义 MCP 设置。请核对同名服务和客户端配置，--force 不会覆盖这些设置。");
   } else if (!result.ok) {
     console.error(`\n安装写入失败：${result.reason}${result.message ? `；${result.message}` : ""}`);
     if (result.rolledBack) console.error("已自动恢复到执行前状态，没有保留半安装结果。");
   } else {
     console.log(`✅ 已按 planHash 写入/核对 ${result.applied.length} 个受管文件；备份编号 ${result.backupId}`);
+    const configured = result.mcp.filter(item => item.status === "configured");
+    if (configured.length) console.log(`MCP 配置已核对，请重载 ${configured.map(item => item.host).join("、")} 并核对工具列表。`);
+    if (result.mcp.some(item => item.status === "runtime-missing")) console.log(`MCP 缺少项目本地执行器。请在目标项目安装 ${pkg.name}，再重载客户端。`);
+    for (const item of result.mcp.filter(item => !["configured", "runtime-missing"].includes(item.status))) {
+      console.log(`MCP 需核对 ${item.host}，请运行 wl-skills-bd doctor-host --host ${item.host} --json。`);
+    }
   }
   return result.ok ? 0 : 2;
 }
@@ -185,15 +202,16 @@ function commandValidate(args) {
   catch (error) { console.error(error.message); return 1; }
   const positional = positionals[0];
   const selectedRules = option(args, "--rules");
+  const rules = selectedRules ? selectedRules.split(",").map(value => value.trim()).filter(Boolean) : undefined;
   const format = has(args, "--json") ? "json" : option(args, "--format", "text");
   const runtime = require("../lib/task-runtime");
-  const handle = runtime.validationStart(root, { runId: option(args, "--run-id"), targets: runtime.checkTargets(root, positional) });
+  const handle = runtime.validationStart(root, { runId: option(args, "--run-id"), requestedRules: rules, targets: runtime.checkTargets(root, positional) });
   let result;
   try {
     result = runtime.validate(root, {
       scanRel: positional,
       quick: has(args, "--quick"),
-      rules: selectedRules ? selectedRules.split(",").map((value) => value.trim()).filter(Boolean) : undefined,
+      rules,
     }, { staged: has(args, "--staged") });
   } catch (error) {
     const receipt = runtime.observation.finishExecution(handle, { exitCode: 1, validationStatus: "unverified", checks: [], checkedFiles: [], errorCode: error.code || error.name, summary: { reason: "validator-input-error" }, artifacts: [] });
@@ -204,7 +222,8 @@ function commandValidate(args) {
     }
     return 1;
   }
-  result.receipt = runtime.validationFinish(handle, result, result.stats.error > 0 || (has(args, "--strict") && result.stats.warn > 0) ? 1 : 0);
+  const strict = has(args, "--strict");
+  result.receipt = runtime.validationFinish(handle, result, result.stats.error > 0 || (strict && result.stats.warn > 0) ? 1 : 0, strict);
   result.runId = handle.metadata.runId;
   if (format === "text") showValidationReceipt(runtime.observation, root, result.receipt);
   let rendered;
@@ -227,8 +246,7 @@ function commandValidate(args) {
   } else {
     process.stdout.write(rendered);
   }
-  const strict = has(args, "--strict");
-  return result.stats.error > 0 || (strict && result.stats.warn > 0) ? 1 : 0;
+  return result.stats.error > 0 || (strict && result.status !== "passed") ? 1 : 0;
 }
 
 function commandDoctor(args, forceHost = false) {
@@ -518,7 +536,7 @@ function commandFix(args) {
     const result = engine.applyAssertionFixPlan(plan, { confirm: has(policyArgs, "--confirm"), planHash: option(policyArgs, "--plan-hash"), allowProductionWrites: has(policyArgs, "--allow-production-writes") });
     if (has(policyArgs, "--json")) printJson(result);
     else if (result.ok) console.log(`✅ 项目断言修复完成：${result.applied.length} 个文件，复验 remaining=0`);
-    else console.error(`项目断言修复零写入/已回滚：${result.reason}`);
+    else console.error(`项目断言修复${repairFailure(result)}`);
     return result.ok ? 0 : 2;
   }
   if (!["plan", "apply"].includes(subcommand)) {
@@ -563,8 +581,8 @@ function commandFix(args) {
     planHash: option(rest, "--plan-hash"),
   });
   if (has(rest, "--json")) printJson(result);
-  else if (!result.ok) console.error(`安全修复零写入：${result.reason}${result.expectedPlanHash ? `；当前 planHash=${result.expectedPlanHash}` : ""}`);
-  else console.log(`✅ 已修改 ${result.applied.length} 个文件并强制复扫；remaining=${result.closure.remaining}，报告=${result.reportRel}`);
+  else if (!result.ok) console.error(`安全修复${repairFailure(result)}${result.expectedPlanHash ? `；当前 planHash=${result.expectedPlanHash}` : ""}`);
+  else console.log(`${result.closure.selectedOk ? "✅ 选中规则复扫通过" : "⚠️ 复扫尚未通过"}，已修改 ${result.applied.length} 个文件，剩余 ${result.closure.remaining} 项，报告 ${result.reportRel}`);
   return result.ok && result.closure.selectedOk ? 0 : result.ok ? 1 : 2;
 }
 
@@ -948,9 +966,10 @@ function commandContext(args) {
     for (const item of result.errors || []) console.error(`${item.path || item.code}: ${item.message}`);
     if (result.refreshCommand) console.error(`请先执行：${result.refreshCommand}`);
   } else {
-    console.log(`上下文包：${result.module}；边界验证=${result.validationStatus}；runId=${result.runId}；扫描模块 ${result.scanPolicy.scannedModules.join(", ")}`);
+    console.log(`上下文包：${result.module}；边界验证=${result.boundaryStatus}；本次验证=${result.validationStatus}；runId=${result.runId}；扫描模块 ${result.scanPolicy.scannedModules.join(", ")}`);
     console.log(`加载一跳快照：${result.scanPolicy.loadedSnapshotModules.join(", ") || "无"}；关联源码目录扫描：否`);
     console.log(`选择 ${result.selection.selectedFiles} 个文件 / ${result.selection.selectedBytes} bytes / 约 ${result.selection.selectedTokens} tokens；contextHash: ${result.contextHash}`);
+    if (result.businessSources) console.log(require("../lib/business-sources").formatSources(result.businessSources));
     for (const file of result.selection.files) console.log(`  ${file.role.padEnd(20)} ${file.rel} (${file.reason})`);
   }
   return result.ok ? 0 : 1;
@@ -1138,7 +1157,7 @@ function commandCommit(args) {
 }
 
 function help() {
-  console.log("task --input <任务> --json：判定并持久化任务计划与 preflight 证据（尚未执行）；route/explain 同判定但只读、不记录 run；status --run-id <id> --json：读取真实回执；doctor-host --host codex --json：静态宿主入口诊断。");
+  console.log("task --input <任务> --json 判定并记录计划，尚未执行。route/explain 只读。status --run-id <id> --json 查看当前回执，加 --event-id <id> 只查历史。doctor-host --host codex --json 诊断入口。");
   console.log("protocol describe --json / protocol request --input-file <request.json> --json：公开集成协议（能力目录、判定/状态及本包受控 execute）。");
   console.log(`wl-skills-bd v${pkg.version}
 
@@ -1154,7 +1173,9 @@ ${renderCommandHelp()}
   --confirm       确认当前计划后写入
   --allow-production-writes  显式授权受保护环境的本地文件写入
   --json          输出结构化 JSON
-  --force         发生安装冲突时备份后覆盖
+  --mcp           init/update 默认给所选客户端配置 MCP，旧项目可用此项恢复
+  --no-mcp        init/update 仅安装技能等资产，记住关闭设置
+  --force         仅覆盖可恢复的受管冲突，保留自定义 MCP 设置
   --require-complete  codegen apply 时拒绝写入含业务骨架的 draft 契约
   --strict        validate 的 warn 也返回失败
   --quick         validate 跳过设计级慢规则（结果 coverage=partial）
@@ -1229,6 +1250,8 @@ fix 示例：
     安全修复：明文密码自动改 \${VAR} 占位符 + 复扫验证
 
   wl-skills-bd troubleshoot "<错误关键字>"   # 故障排查导引
+  wl-skills-bd troubleshoot --file logs/app.log --run-id <id> --json  # 只读日志窗口，关联任务
+  wl-skills-bd troubleshoot --readback evidence/save.json --run-id <id> --json  # 离线核对一次提交与模块回读
   wl-skills-bd troubleshoot --list            # 列出所有诊断项
 
 配置示例：
@@ -1318,9 +1341,9 @@ function commandTest(args) {
     const result = listServiceTestScenarios(contractArg, { projectRoot: root });
     if (has(allArgs, "--json")) printJson(result);
     else if (!result.ok) for (const error of result.errors) console.error(`${error.path}: ${error.message}`);
-    else if (result.operations.length === 0) console.log("契约无 customOperations，只有标准 CRUD smoke 测试");
     else {
-      console.log(`业务行为契约测试场景（${result.operations.length} 个操作）：`);
+      console.log(`共 ${result.scenarioCount} 个测试场景，以下为标准新增与更新测试`);
+      for (const item of result.standard) console.log(`  - ${item.id}：${item.display}`);
       for (const operation of result.operations) {
         console.log(`  ${operation.operation}（${operation.kind}）：${operation.scenarios.length} 个场景`);
         for (const scenario of operation.scenarios) console.log(`    - ${scenario.id}：${scenario.display}`);
@@ -1368,14 +1391,14 @@ function commandTask(args, persist = true) {
   else {
     console.log(runtime.observation.formatDecision(result));
     console.log(`${result.runId ? `runId: ${result.runId}；` : "静态判定；"}计划尚未执行，模型读取尚未验证`);
-    if (result.taskId && result.decision.status !== "baseline") console.log(router.formatTaskPlan(router.getTask(result.taskId)));
+    if (result.taskId && result.decision.status !== "baseline" && (result.decision.action?.checksAllowed || type && !input)) console.log(router.formatTaskPlan(result));
   }
   return result.decision.status === "ambiguous" ? 2 : result.decision.status === "gap" ? 1 : 0;
 }
 
 function commandStatus(args) {
   const runtime = require("../lib/task-runtime");
-  const result = runtime.status(targetRoot(args), { runId: option(args, "--run-id") });
+  const result = runtime.status(targetRoot(args), { runId: option(args, "--run-id"), eventId: option(args, "--event-id") });
   if (has(args, "--json")) printJson(result);
   else console.log(runtime.observation.formatStatus(result));
   return result.ok === false ? 1 : 0;
@@ -1500,8 +1523,13 @@ function commandConfigDoctor(args, root) {
 function commandConfigFix(args, root) {
   const configFix = require("../lib/config-fix");
   const plan = configFix.buildFixPlan(root);
+  if (!plan.ok) {
+    if (has(args, "--json")) printJson(configFix.publicFixPlan(plan));
+    else console.error(repairFailure(plan));
+    return 1;
+  }
   if (has(args, "--plan") || !has(args, "--confirm")) {
-    if (has(args, "--json")) printJson(plan);
+    if (has(args, "--json")) printJson(configFix.publicFixPlan(plan));
     else {
       console.log(`config fix 预览：${plan.summary.total} 处明文敏感信息，可修复 ${plan.summary.fixed}`);
       for (const a of plan.actions) console.log(`  ${a.file}: ${a.fixed}/${a.total}`);
@@ -1520,7 +1548,7 @@ function commandConfigFix(args, root) {
     const remaining = result.closure && Number.isInteger(result.closure.remaining)
       ? `，剩余 ${result.closure.remaining} 处`
       : "";
-    console.error(`❌ config fix 零写入：${result.reason || "closure-failed"}${remaining}`);
+    console.error(`❌ config fix ${repairFailure(result)}${remaining}`);
     return 1;
   } else {
     console.log(`✅ config fix 完成：修复 ${result.closure.fixed} 处，剩余 ${result.closure.remaining} 处`);
@@ -1531,14 +1559,33 @@ function commandConfigFix(args, root) {
 function commandTroubleshoot(args) {
   const ts = require("../lib/troubleshoot");
   let positionals;
-  try { positionals = commandPositionals(args, ["--target", "--file"], ["--list", "--json"], 1); }
+  try { positionals = commandPositionals(args, ["--target", "--file", "--readback", "--run-id"], ["--list", "--json"], 1); }
   catch (error) { console.error(error.message); return 1; }
+  if (has(args, "--readback")) {
+    try {
+      if (has(args, "--file") || has(args, "--list") || positionals.length) throw new Error("--readback 不能与 --file、--list 或关键字同时使用");
+      const { inspectReadback, formatReadback } = require("../lib/readback-evidence");
+      const result = inspectReadback(targetRoot(args), option(args, "--readback"), { runId: option(args, "--run-id") });
+      if (has(args, "--json")) printJson(result);
+      else {
+        if (result.receipt) console.log(`runId=${result.runId} 执行=${result.executionStatus} 验证=${result.validationStatus}`);
+        console.log(formatReadback(result));
+      }
+      return result.ok ? 0 : 1;
+    } catch (error) {
+      if (has(args, "--json")) printJson({ ok: false, scanCompleted: false, error: error.message });
+      else console.error(error.message);
+      return 1;
+    }
+  }
+  if (has(args, "--run-id") && !has(args, "--file")) { console.error("--run-id 仅用于 --file 或 --readback"); return 1; }
   if (has(args, "--file")) {
     if (has(args, "--list") || positionals.length) { console.error("日志文件巡检不能与 keyword/--list 同时使用"); return 1; }
     try {
-      const result = require("../lib/runtime-log").inspectRuntimeLog(targetRoot(args), option(args, "--file"));
+      const result = require("../lib/task-runtime").runtimeLog(targetRoot(args), option(args, "--file"), { runId: option(args, "--run-id") });
       if (has(args, "--json")) printJson(result);
       else {
+        if (result.receipt) console.log(`runId=${result.runId} 执行=${result.executionStatus} 验证=${result.validationStatus}；修复未验证`);
         console.log(`日志观察 ${result.file}：${result.summary.signals} 个信号，${result.summary.errors} 个严重信号；${result.conclusion}`);
         for (const finding of result.findings) console.log(`${finding.severity} ${finding.id} ${finding.line === null ? "窗口行" : "行"}${finding.line ?? finding.lineInWindow}：${finding.title}\n  → ${finding.next}`);
         console.log(result.limits);
@@ -1561,7 +1608,7 @@ function commandTroubleshoot(args) {
   }
   const keyword = positionals[0];
   if (!keyword) {
-    console.error('用法：wl-skills-bd troubleshoot "<错误关键字>"  或  wl-skills-bd troubleshoot --list');
+    console.error('用法：wl-skills-bd troubleshoot "<错误关键字>" 或 --file <日志> 或 --readback <回读JSON> [--run-id <id>] 或 --list');
     return 1;
   }
   const result = ts.troubleshoot(keyword);
@@ -1634,6 +1681,10 @@ function main(argv = process.argv.slice(2)) {
   let args;
   try { args = descriptor.rawArguments ? rawArgs : normalizeArguments(rawArgs); }
   catch (error) { console.error(error.message); return 1; }
+  if (!descriptor.rawArguments && command !== "status" && has(args, "--event-id")) {
+    console.error("--event-id 仅用于 status 读取单条历史记录。");
+    return 1;
+  }
   return dispatcher.run(command, args);
 }
 

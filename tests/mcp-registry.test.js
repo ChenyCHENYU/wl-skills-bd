@@ -143,6 +143,8 @@ process.on("exit", () => fs.rmSync(fixture, { recursive: true, force: true }));
   const generatedTest = await HANDLERS.wls_be_test.handle({ mode: "scenarios", contract });
   assert.strictEqual(generatedTest.structuredContent.ok, true);
   const generatedSourceSummary = await HANDLERS.wls_be_test.handle({ mode: "gen", contract });
+  assert.strictEqual(generatedTest.structuredContent.scenarioCount, generatedSourceSummary.structuredContent.scenarioCount);
+  assert.ok(generatedTest.structuredContent.standard.some(item => item.kind === "revision-replay"));
   assert.strictEqual(Object.prototype.hasOwnProperty.call(generatedSourceSummary.structuredContent, "content"), false);
   const generatedSourceFull = await HANDLERS.wls_be_test.handle({ mode: "gen", contract, includeSource: true });
   assert.match(generatedSourceFull.structuredContent.content, /class .*ServiceTest/);
