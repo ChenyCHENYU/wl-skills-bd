@@ -13,12 +13,16 @@
   <a href="https://github.com/ChenyCHENYU/wl-skills-bd/blob/main/files/.github/java-quality/README.md"><img src="https://img.shields.io/badge/Java-8-886331.svg" alt="Java" /></a>
 </p>
 
-## Java 工程开发自查 · 0.47.1
+## Java 工程开发自查 · 0.47.2
+
+只需提交检查时，可独立采用 Java Standards。使用 BD 生成和检查工程时，沿用项目选定的一套提交钩子。流水线可以直接复用公司检查，按需由 Gate 独立复核，开发工程无需安装 Gate。
+
+项目完整扫描执行 `wl-skills-bd validate . --target . --json`。B10 从方法声明行算到结束大括号，含首尾、内部空行和注释，覆盖四种可见性。默认 80 行通过，81 行阻断。暂存检查不能替代完整扫描，报告还要核对实际覆盖范围和未执行项。
 
 首次接入由技术负责人在 **Maven 工程根目录** 预览变更。建议固定 Node.js 22 或更高版本、JDK 8、Maven 及项目依赖锁文件。普通 `init` 只接入 BD 开发工具。启用 Java 检查需要单独确认 `java setup` 的计划。
 
 ```sh
-npm install --prefix quality-tools --save-dev --save-exact @agile-team/wl-skills-bd@0.47.1
+npm install --prefix quality-tools --save-dev --save-exact @agile-team/wl-skills-bd@0.47.2
 node quality-tools/node_modules/@agile-team/wl-skills-bd/bin/wl-skills-bd.js java prepare
 node quality-tools/node_modules/@agile-team/wl-skills-bd/bin/wl-skills-bd.js java setup --hook --json
 ```
@@ -66,6 +70,10 @@ node .github/java-quality/check.cjs --staged
 | `deletion=soft` / `physical` | 需要留痕且能控制关联查询时选软删除。允许清除且引用已处理时才选物理删除 | 同步核对实体、迁移、Mapper 和服务层。物理删除仍检查主键、版本和适用的公司条件 |
 
 先预览生成计划，未选策略时核对待确认项。变更选择后重新生成并确认计划。已流转到其他系统的单据先处理撤销和下游回执，删除操作不能代替业务撤销。
+
+将实体契约 JSON 放在 `contracts/` 或 `docs/contracts/`。已配置 `.wl-skills-bd/catalog.config.json` 时，以模块登记的 `contractRoots` 为准。生成前核对表、服务和 Mapper 输出路径，生成后复扫同一工程。
+
+若 B7、B17、B18 报 `policyStatus=unresolved`，先核实契约是否可读、是否适用于当前文件，修正依据后重跑。缺少依据时保留阻断，不据此添加虚构的公司字段或改为软删除。明确要求公司隔离时，仅写在注释、赋值或可选条件里的公司参数不能证明过滤有效。
 
 ## 解决什么问题
 

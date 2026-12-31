@@ -7,7 +7,7 @@
 纯 Java 项目可在 `quality-tools` 固定开发依赖。已有根 `package.json` 的项目也可省去 `--prefix quality-tools`，相应使用 `node node_modules/@agile-team/wl-skills-bd/bin/wl-skills-bd.js`。使用本地交付包时，用已核对的 `.tgz` 路径替换下面的包名和版本。
 
 ```sh
-npm install --prefix quality-tools --save-dev --save-exact @agile-team/wl-skills-bd@0.47.1
+npm install --prefix quality-tools --save-dev --save-exact @agile-team/wl-skills-bd@0.47.2
 node quality-tools/node_modules/@agile-team/wl-skills-bd/bin/wl-skills-bd.js java prepare --target .
 node quality-tools/node_modules/@agile-team/wl-skills-bd/bin/wl-skills-bd.js java setup --target . --hook --json
 ```

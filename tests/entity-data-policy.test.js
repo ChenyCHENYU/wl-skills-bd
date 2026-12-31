@@ -59,6 +59,66 @@ test("未确认不落盘，字段、授权范围和删除口径冲突不接收",
   assert.equal(applyPlan(current, { confirm: true, planHash: current.planHash }).reason, "plan-changed");
 });
 
+test("unindexed contract stays blocking and tells the author where to declare the policy", t => {
+  const ctx = fixture(t);
+  const raw = input("oracle", "none", "physical");
+  const plan = ctx.write(raw);
+  for (const action of plan.actions) {
+    const file = path.join(ctx.projectRoot, action.rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, action.content);
+  }
+  const scan = () => runBeRules(ctx.projectRoot, { rules: ["B7", "B17", "B18"] }).issues;
+  assert.deepEqual(scan(), []);
+  const outside = path.join(ctx.projectRoot, "draft.json");
+  fs.renameSync(ctx.file, outside);
+  const pending = scan();
+  assert.deepEqual([...new Set(pending.map(item => item.rule))].sort(), ["B17", "B18", "B7"]);
+  for (const item of pending) {
+    assert.equal(item.severity, "error");
+    assert.equal(item.policyStatus, "unresolved");
+    assert.match(item.message, /contractRoots/);
+    assert.doesNotMatch(item.message, /不能换成查询所得版本/);
+  }
+  fs.renameSync(outside, ctx.file);
+  assert.deepEqual(scan(), []);
+});
+
+test("generated soft-delete needs the entity contract, unrelated hand-written updates do not", t => {
+  const ctx = fixture(t);
+  const plan = ctx.write(input("oracle", "company", "soft"));
+  const output = plan.outputs.find(o => o.template === "Mapper.xml.tmpl");
+  const mapper = path.join(ctx.projectRoot, output.rel);
+  fs.mkdirSync(path.dirname(mapper), { recursive: true });
+  fs.writeFileSync(mapper, output.content);
+  const scan = () => runBeRules(ctx.projectRoot, { rules: ["B7", "B17", "B18"] }).issues;
+  assert.deepEqual(scan(), []);
+  fs.renameSync(ctx.file, path.join(ctx.projectRoot, "draft.json"));
+  assert.deepEqual(scan().map(f => [f.rule, f.policyStatus, f.severity]), [["WLS_CONFIG", "unresolved", "error"]]);
+  fs.writeFileSync(mapper, '<mapper><update id="save">UPDATE T SET V = #{v} WHERE ID = #{id} AND COMPANY_ID = #{companyId}</update></mapper>');
+  assert.deepEqual(scan(), []);
+});
+
+test("verified company isolation cannot be inferred from projections, comments or optional filters", t => {
+  const ctx = fixture(t);
+  const raw = input("oracle", "company", "physical");
+  const plan = ctx.write(raw);
+  const mapper = path.join(ctx.projectRoot, plan.outputs.find(o => o.template === "Mapper.xml.tmpl").rel);
+  fs.mkdirSync(path.dirname(mapper), { recursive: true });
+  const table = raw.entity.table;
+  const guard = "COMPANY_ID = #{companyId}";
+  const tests = ["", "/* AND " + guard + " */", "AND memo = '" + guard + "'", '<if test="enabled">AND ' + guard + "</if>",
+    "AND " + guard + " OR 1=1", "AND " + guard + ' <if test="enabled">OR 1=1</if>',
+    "AND " + guard + " + 1", "ORDER BY " + guard];
+  for (const extra of tests) {
+    const predicate = " WHERE ID = #{entity.id} AND REVISION = #{entity.revision} " + extra;
+    fs.writeFileSync(mapper, '<mapper><select id="one">SELECT ID FROM ' + table + predicate + "</select>"
+      + '<update id="edit">UPDATE ' + table + " SET " + guard + predicate + "</update></mapper>");
+    const result = runBeRules(ctx.projectRoot, { rules: ["B7", "B18"] });
+    assert.deepEqual(result.issues.map(i => [i.rule, i.severity]).sort(), [["B18", "error"], ["B7", "error"]]);
+  }
+});
+
 for (const database of ["oracle", "mysql"]) {
   for (const tenant of ["company", "none"]) {
     for (const deletion of ["soft", "physical"]) {
