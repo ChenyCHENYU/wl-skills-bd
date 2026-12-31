@@ -18,10 +18,12 @@ function fixture(fn) {
   try { return fn({ root, put, install }); } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 
-test("compact default creates only common gateway/bootstrap and namespaced ownership, tasks read package resources", () => fixture(({ root, install }) => {
+test("compact default includes the Codex MCP entry and keeps task resources in the package", () => fixture(({ root, install }) => {
   const plan = install();
-  assert.deepEqual(plan.actions.map((item) => item.rel).sort(), [".agents/skills/wl-skills-bd/SKILL.md", "AGENTS.md"]);
-  assert.deepEqual(fs.readdirSync(root).sort(), [".agents", ".wl-skills", "AGENTS.md"]);
+  assert.deepEqual(plan.actions.map((item) => item.rel).sort(), [".agents/skills/wl-skills-bd/SKILL.md", ".codex/config.toml", "AGENTS.md"]);
+  assert.deepEqual(fs.readdirSync(root).sort(), [".agents", ".codex", ".wl-skills", "AGENTS.md"]);
+  assert.equal(plan.installOptions.mcp, true);
+  assert.equal(runtime.doctorHost(root, "codex").mcpConfiguration.status, "runtime-missing");
   assert.ok(fs.existsSync(path.join(root, manifest.MANIFEST_NAME)));
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, ".wl-skills/config.json"), "utf8")).hosts, ["codex"]);
   const task = runtime.task(root, "Redis 缓存缺 TTL", { runId: "compact-real" });
@@ -135,7 +137,8 @@ test("configuration persistence merges existing dependencies and rejects configu
   const metadata = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   assert.deepEqual(metadata.devDependencies, { existing: "1.0.0" });
   assert.equal(metadata.wlSkills.custom, "keep");
-  assert.deepEqual(metadata.wlSkills.hosts, ["codex", "zcode", "kilo"]);
+  assert.deepEqual(metadata.wlSkills.hosts, ["codex"]);
+  assert.deepEqual(metadata.wlSkills.packages.bd.hosts, ["codex", "zcode", "kilo"]);
   const plan = installer.buildPlan(root, { hosts: "claude" });
   put("package.json", JSON.stringify({ ...metadata, userChange: true }));
   const result = installer.applyPlan(plan, { confirm: true, planHash: plan.planHash });
@@ -177,4 +180,29 @@ test("shared runtime ignore preserves team rules, is idempotent and remains outs
   const clean = installer.buildCleanPlan(root);
   assert.equal(installer.applyCleanPlan(clean, { confirm: true, planHash: clean.planHash }).ok, true);
   assert.equal(fs.readFileSync(path.join(root, relative), "utf8"), first);
+}));
+
+test("adding hosts includes their MCP entries unless an explicit scope is saved", () => fixture(({ root, install, put }) => {
+  install();
+  put(".vscode/mcp.json", '{"servers":{}}');
+  const extended = install({ hosts: "codex,gemini-cli,copilot" });
+  assert.deepEqual(installer.publicInstallPlan(extended).mcp.hosts, ["codex", "gemini", "copilot"]);
+  assert.deepEqual(Object.keys(extended.managedMcp.records).sort(), [".codex/config.toml", ".gemini/settings.json", ".vscode/mcp.json"]);
+  assert.ok(!fs.existsSync(path.join(root, ".github/copilot-instructions.md")));
+  assert.equal(install().installOptions.mcpHosts, undefined);
+}));
+
+test("explicit MCP scope survives updates and config loss, empty scope keeps the skill only", () => fixture(({ root, put, install }) => {
+  const config = ".wl-skills/config.json";
+  put(config, JSON.stringify({ hosts: ["codex", "gemini"], mcpHosts: ["gemini-cli"] }));
+  assert.deepEqual(Object.keys(install().managedMcp.records), [".gemini/settings.json"]);
+  fs.unlinkSync(path.join(root, config));
+  const expanded = install({ hosts: "codex,gemini,copilot" });
+  assert.deepEqual(installer.publicInstallPlan(expanded).mcp.hosts, ["gemini"]);
+  put(config, JSON.stringify({ hosts: ["gemini"], mcpHosts: [] }));
+  const scoped = install();
+  assert.deepEqual(installer.publicInstallPlan(scoped).mcp.hosts, []);
+  assert.ok(!fs.existsSync(path.join(root, ".gemini/settings.json")));
+  assert.equal(runtime.doctorHost(root, "gemini").entryReadiness, "ready");
+  assert.equal(runtime.doctorHost(root, "gemini").mcpConfiguration.status, "not-requested");
 }));

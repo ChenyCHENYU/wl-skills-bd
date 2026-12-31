@@ -1,6 +1,8 @@
 package {{rootPackage}}.api.entity.{{module}};
 
+{{#softDeletion}}
 import com.baomidou.mybatisplus.annotation.TableLogic;
+{{/softDeletion}}
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
@@ -15,8 +17,8 @@ import {{.}};
 
 /**
  * {{apiDesc}}({{Entity}})表实体类。
- * <p>映射数据库表 {{table}}，继承 CoreEntity 复用 id、companyId、创建人与更新人、创建与更新时间六个基础字段。
- * <p>jh4j-cloud 3.1.0 的 CoreEntity 不含 {{softDeleteJavaField}}/revision，因此本类显式声明软删除与乐观锁字段。
+ * <p>映射数据库表 {{table}}。继承 CoreEntity 复用主键与审计字段。
+ * <p>{{#companyScoped}}按公司隔离。{{/companyScoped}}{{^companyScoped}}排除基类的 companyId 持久化。{{/companyScoped}}{{#softDeletion}}启用逻辑删除。{{/softDeletion}}显式声明乐观锁字段。
  *
  * @author wl-skills-bd codegen
  * @since 1.0.0
@@ -28,18 +30,20 @@ import {{.}};
 @Schema(description = "{{apiDesc}}")
 public class {{Entity}} extends CoreEntity {
 
+{{#softDeletion}}
     @TableField("{{softDeleteColumn}}")
     @TableLogic(value = "{{softDeleteActiveValue}}", delval = "{{softDeleteDeletedValue}}")
     @Schema(description = "{{softDeleteComment}}")
     private Integer {{softDeleteJavaField}};
 
+{{/softDeletion}}
     @Version
     @TableField("{{revisionColumn}}")
     @Schema(description = "乐观锁版本号")
     private Integer revision;
 
-    // ===== 业务字段（按表结构生成，勿手改结构）=====
     {{#entityFields}}
+    /** {{fieldJavadoc}} */
     {{#persistenceAnnotations}}
     {{.}}
     {{/persistenceAnnotations}}

@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "policyVersion": "java-risk-policy-v2",
+  "rules": [
+    {
+      "format": "checkstyle",
+      "rule": "NeedBraces",
+      "source": "com.puppycrawl.tools.checkstyle.checks.blocks.NeedBracesCheck",
+      "family": "braces",
+      "reason": "为控制语句补齐大括号，逐一核对嵌套分支的归属"
+    },
+    {
+      "format": "p3c",
+      "rule": "NeedBraceRule",
+      "family": "braces",
+      "reason": "为控制语句补齐大括号，逐一核对嵌套分支的归属"
+    },
+    {
+      "format": "checkstyle",
+      "rule": "UnusedImports",
+      "source": "com.puppycrawl.tools.checkstyle.checks.imports.UnusedImportsCheck",
+      "family": "unused-imports",
+      "reason": "核实类型、静态成员和文档引用，移除多余导入后重新编译"
+    },
+    {
+      "format": "pmd",
+      "rule": "UnnecessaryImport",
+      "family": "unused-imports",
+      "reason": "核实类型、静态成员和文档引用，移除多余导入后重新编译"
+    },
+    {
+      "format": "pmd",
+      "rule": "CloseResource",
+      "aliasFormats": ["p3c"],
+      "family": "resource-lifetime",
+      "reason": "核对资源归属和异常路径，确保由责任方关闭资源"
+    },
+    {
+      "format": "pmd",
+      "rule": "EmptyCatchBlock",
+      "aliasFormats": ["p3c"],
+      "family": "exception-handling",
+      "reason": "明确异常处理策略，按业务要求处理、记录或传递异常"
+    },
+    {
+      "format": "pmd",
+      "rule": "OverrideBothEqualsAndHashcode",
+      "aliasFormats": ["p3c"],
+      "family": "object-equality",
+      "reason": "成对实现 equals 和 hashCode，验证集合中的等价性"
+    },
+    {
+      "format": "pmd",
+      "rule": "UseEqualsToCompareStrings",
+      "aliasFormats": ["p3c"],
+      "family": "string-equality",
+      "reason": "按空值约定比较字符串内容，核对相同内容的不同实例"
+    },
+    {
+      "format": "pmd",
+      "rule": "HardCodedCryptoKey",
+      "aliasFormats": ["p3c"],
+      "family": "cryptographic-key",
+      "reason": "移除硬编码密钥，按项目密钥管理流程处理"
+    },
+    {
+      "format": "pmd",
+      "rule": "InsecureCryptoIv",
+      "aliasFormats": ["p3c"],
+      "family": "cryptographic-iv",
+      "reason": "按项目密码组件要求核对初始化向量的生成和使用"
+    },
+    {
+      "format": "pmd",
+      "rule": "BrokenNullCheck",
+      "aliasFormats": ["p3c"],
+      "family": "null-safety",
+      "reason": "核对判空条件与短路顺序，覆盖空值和正常值用例"
+    }
+  ],
+  "spotbugs": {
+    "categories": ["CORRECTNESS", "SECURITY", "MALICIOUS_CODE"],
+    "priorities": [1, 2],
+    "reviewOnly": ["EI_EXPOSE_REP2", "EI_EXPOSE_REP", "MS_EXPOSE_REP", "CT_CONSTRUCTOR_THROW"]
+  }
+}

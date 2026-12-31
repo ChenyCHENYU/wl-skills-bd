@@ -2,7 +2,7 @@ name: Publish npm package
 
 on:
   push:
-    tags: ["v0.43.0"]
+    tags: ["v0.47.2"]
   workflow_dispatch:
 
 permissions:
@@ -37,6 +37,7 @@ jobs:
       - run: npm audit --omit=dev --audit-level=moderate
       - run: npm run verify:quality-maven
       - run: npm run verify:quality-codecc
+      - run: npm run verify:java-preflight -- --online
       - name: Freeze the tarball and test fresh install and upgrade
         id: stage
         run: |

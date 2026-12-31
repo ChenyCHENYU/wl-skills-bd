@@ -16,6 +16,16 @@
     "externalId": { "$ref": "#/$defs/stableId", "description": "可选，对应 wl-skills-design 的 design-model.json entity.id，用于跨包稳定 ID 追溯" },
     "environment": { "enum": ["dev", "sit", "uat", "pre", "prod"], "description": "可选，声明契约适用的环境；不声明则环境无关。声明 prod 时 codegen apply 默认阻断（详见 standards/24 §6）" },
     "dbCluster": { "enum": ["cx", "non_cx", "pt"], "description": "可选，数据库集群归属：cx=产销库 / non_cx=非产销库 / pt=平台库；doctor 校验与 datasource profile 一致（standards/24 §3.3）" },
+    "dataPolicy": {
+      "type": "object",
+      "description": "由执行者按实体声明公司隔离与删除策略。未声明仅提供存量兼容候选，写入前须确认。",
+      "additionalProperties": false,
+      "required": ["tenant", "deletion"],
+      "properties": {
+        "tenant": { "enum": ["company", "none"] },
+        "deletion": { "enum": ["soft", "physical"] }
+      }
+    },
     "generation": {
       "type": "object",
       "additionalProperties": false,

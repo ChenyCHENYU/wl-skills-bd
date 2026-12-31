@@ -38,7 +38,11 @@ assert.match(plan, /codegen plan/);
 assert.match(plan, /planHash/);
 assert.doesNotMatch(plan, /patch-codegen/);
 assert.strictEqual(taskRouter.getTask("add-api").mode, "incremental-contract");
-assert.deepStrictEqual(taskRouter.buildRuleSubset("add-api"), ["B1", "B2", "B5", "B8", "B12", "B20", "B24", "B25", "B26", "B30", "B31", "B32", "B34"]);
+assert.deepStrictEqual(taskRouter.buildRuleSubset("add-api"), ["B1", "B2", "B5", "B8", "B12", "B18", "B20", "B24", "B25", "B26", "B30", "B31", "B32", "B34"]);
+for (const id of ["add-api", "add-business-cmd", "refactor", "integration-adapter", "fix-bug"]) {
+  assert.ok(taskRouter.buildRuleSubset(id).includes("B18"), id + " 必须核对更新结果");
+  assert.ok(taskRouter.getTask(id).standards.includes("06"), id + " 必须可读取 Mapper 规则");
+}
 assert.deepStrictEqual(taskRouter.buildRuleSubset("add-field"), ["B3", "B4", "B7", "B18", "B25", "B26", "B31"]);
 assert.strictEqual(taskRouter.buildRuleSubset("audit").length, 34);
 assert.ok(taskRouter.buildRuleSubset("integration-adapter").includes("B33"), "集成审查包含水位续页提示");

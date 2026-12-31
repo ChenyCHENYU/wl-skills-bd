@@ -107,7 +107,7 @@
     <!-- 方法长度 ≤ 80 行（standards/15 建议方法精简）-->
     <module name="MethodLength">
       <property name="max" value="80"/>
-      <property name="countEmpty" value="false"/>
+      <property name="countEmpty" value="true"/>
     </module>
 
     <!-- 参数个数 ≤ 5（过多考虑封装 DTO）-->

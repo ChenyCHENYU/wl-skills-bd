@@ -2,6 +2,10 @@
 
 本指南定义 `wl-skills-bd` 与 `wl-skills-kit` 的协作边界：两个包都能从已评审需求独立开工，也能通过同一份 `wl-api-contract` 严格联调。`wl-skills-design` 能补充稳定 ID、页面结构和追溯关系，但不是 kit 或 bd 的运行前置依赖。
 
+当项目启用外部仅审计预设时，沿用原有 HTTP 契约，跳过下文的公司生成流程。核对分页请求时，包的公开 API `contract.validateHttpExchange({ contract, route, request, response })` 可分别读取 Robot v1 的静态 GET 分页声明和公司 `wl-api-contract` 的 POST 分页声明。传入预期 `route: { method, path }`、实际 `request: { method, url, body }` 和同一笔 `response: { status, body }`。请求和响应的 body 均使用已解析的 JSON，GET 参数留在 URL。只保留脱敏的 `issues`，不要把样本通过计作运行授权或线上联通。
+
+提交后数据未同步时，按受影响模块列出分页或详情回读。用 `wl-skills-bd troubleshoot --readback evidence/save.json --run-id <id> --json` 或 `wls_be_troubleshoot({readbackFile:"evidence/save.json",runId})` 关联任务并核对项目内的脱敏 JSON。检查复用 `contract.validateWriteReadback` 比对一次操作的写入次数、提交快照、网络次序、主键和字段映射。未收到写响应时先查询原记录，不自动重提。实际格式与两套契约的示例见包内 `docs/public-api.md` 的「提交与跨模块回读」。
+
 ## 1. 独立，但不各说各话
 
 每个包都内置同版本 `wl-delivery-profile.v1.json`。默认 Profile 是 `jh4j3-openapi3@1.0`，统一以下事实：

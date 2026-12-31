@@ -16,14 +16,33 @@ function fixture(run) {
     assert.equal(result.status, 0, result.stdout + result.stderr);
     return JSON.parse(result.stdout);
   };
-  const apply = (name) => {
-    const plan = command(name, "--dry-run");
-    const result = command(name, "--plan-hash", plan.planHash, "--confirm");
+  const apply = (name, ...options) => {
+    const plan = command(name, ...options, "--dry-run");
+    const result = command(name, ...options, "--plan-hash", plan.planHash, "--confirm");
     assert.equal(result.result.ok, true);
     return result.result;
   };
   try { run({ root, command, apply }); } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
+
+test("默认 MCP 不回显共享配置正文，显式关闭后只按请求恢复", () => fixture(({ root, apply }) => {
+  const config = path.join(root, ".mcp.json");
+  fs.writeFileSync(config, JSON.stringify({ mcpServers: { user: { command: "user", env: { KEY: "private-fixture-value" } } } }));
+  const packageParent = path.join(root, "node_modules/@agile-team");
+  fs.mkdirSync(packageParent, { recursive: true });
+  fs.symlinkSync(path.resolve(__dirname, ".."), path.join(packageParent, "wl-skills-bd"), process.platform === "win32" ? "junction" : "dir");
+  const first = apply("init");
+  assert.deepEqual(first.mcp.map(item => [item.host, item.status]), [["codex", "configured"], ["claude", "configured"]]);
+  assert.ok(!JSON.stringify(first).includes("private-fixture-value"));
+  assert.ok(JSON.parse(fs.readFileSync(config)).mcpServers["wl-skills-bd"]);
+  assert.deepEqual(apply("update", "--no-mcp").mcp, []);
+  assert.deepEqual(apply("update").mcp, []);
+  assert.equal(JSON.parse(fs.readFileSync(config)).mcpServers["wl-skills-bd"], undefined);
+  fs.unlinkSync(path.join(root, ".wl-skills/config.json"));
+  assert.deepEqual(apply("update").mcp, []);
+  assert.deepEqual(apply("update", "--mcp").mcp, first.mcp);
+  assert.equal(JSON.parse(fs.readFileSync(config)).mcpServers.user.env.KEY, "private-fixture-value");
+}));
 
 test("真实 CLI 安装和升级后 clean 保留预存空 AGENTS/CLAUDE 文件", () => fixture(({ root, apply }) => {
   for (const rel of files) fs.writeFileSync(path.join(root, rel), "");

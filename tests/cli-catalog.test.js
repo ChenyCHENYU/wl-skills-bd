@@ -12,7 +12,7 @@ const BIN = path.join(__dirname, "../bin/wl-skills-bd.js");
 
 const EXPECTED_COMMANDS = [
   "init", "update", "diff", "clean", "check", "validate", "doctor", "codegen", "contract",
-  "db", "permissions", "catalog", "context", "impact", "integration", "review", "commit",
+  "db", "permissions", "catalog", "context", "impact", "integration", "review", "java", "commit",
   "fix", "config", "troubleshoot", "task", "route", "explain", "status", "doctor-host",
   "test", "capabilities", "protocol", "mcp", "help", "version",
 ];

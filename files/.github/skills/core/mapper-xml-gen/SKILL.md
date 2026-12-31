@@ -3,7 +3,7 @@ name: mapper-xml-gen
 description: |
   生成 MyBatis Mapper 接口 + XML。XML 含 BaseColumns 显式字段、分页 select、动态条件、IN 查询 foreach。
   禁止 SELECT 星号、禁止美元符注入、Oracle 分页用 ROWNUM、模糊查询按方言。
-  读 templates 填空，生成后跑 validate 查 B3/B4。对标 wl-skills-kit/mapper-xml-gen 落地深度。
+  读 templates 填空，生成后跑 validate 查 B3/B4/B26，并覆盖实际动态 SQL 分支。
   典型触发：「生成 Mapper」「Mapper XML」「写 SQL」「自定义查询」「分页 SQL」
 metadata:
   status: "✅ 已落地"
@@ -43,7 +43,7 @@ public interface {Entity}Mapper extends JhBaseMapper<{Entity}> {
 }
 ```
 
-- 继承 `JhBaseMapper<Entity>` 获基础 CRUD；默认业务模板只生成租户安全查询和软删除流程，不暴露物理删除
+- 继承 `JhBaseMapper<Entity>` 获基础 CRUD；执行者按实体契约 `dataPolicy` 分别确认公司隔离与删除方式。下文示例适用于按公司隔离且采用软删除的实体。
 - 分页方法签名固定（`@Param("param")` 配合 XML `param.xxx`）
 - 简单查询用 default 方法 + lambdaQuery，不写 XML：
 
@@ -70,6 +70,8 @@ default {Entity} getByCode(String code) {
 
 > **禁止 SELECT 星号**（validate B3 卡控）。每个字段 `t.COLUMN AS field` 显式映射。
 
+同一 SELECT 展开本 Mapper 的 `<include>` 后，每个结果别名只出现一次。INSERT 目标列按值顺序一一对应，同一列只写一次。B26 报出确定的重复项时，先核对真正的来源字段再修复。变更动态片段时，用实际 MyBatis 对关键空值分支和全量参数生成 `BoundSql`，并对受影响语句做测试库回归。只看 XML 格式或 Mock Mapper 无法覆盖渲染结果。
+
 ### 步骤 3：生成动态查询（分页 select）
 
 按 PageDTO 字段生成 `<where>` + `<if>`：
@@ -82,7 +84,7 @@ default {Entity} getByCode(String code) {
 | 范围 | `AND t.COL >= #{param.start} AND t.COL <= #{param.end}` | 时间范围 |
 | 多值 IN | `<foreach collection="param.ids" item="id" ...>` | 批量查询 |
 
-**软删除条件常驻**（where 内首行）：
+**采用软删除时有效条件常驻**（where 内首行）：
 
 列名和有效值必须读取当前 profile。下例仅表示默认 profile；不得把 `1/0` 复制到已有项目。
 
@@ -134,7 +136,7 @@ xxx-service/src/main/resources/mapper/{module}/{Entity}Mapper.xml
 - **禁止** `${}` 拼接（B4 error，SQL 注入）；统一用 `#{x}`
 - `<sql id="BaseColumns">` 显式列字段
 - `<where>` + `<if>` 动态条件
-- 软删除条件常驻 `AND <profile.softDelete.column> = <profile.softDelete.activeValue>`
+- 仅软删除实体常驻 `AND <profile.softDelete.column> = <profile.softDelete.activeValue>`
 - 转义：`<` → `&lt;`，`>` → `&gt;`，`&` → `&amp;`
 - 模糊查询按数据库方言（见步骤 4）
 - XML `namespace` 与 Java Mapper 全限定名完全一致且唯一（B26）
@@ -164,7 +166,7 @@ xxx-service/src/main/resources/mapper/{module}/{Entity}Mapper.xml
 
 ❌ SELECT * FROM table                      B3 error（禁星号）
    WHERE name LIKE '%${name}%'              B4 error（美元符注入）
-   （无 DELETE_FLAG 条件）                     B7 软删遗漏
+   （软删契约缺有效条件）                     复核软删谓词
 ```
 
 ---

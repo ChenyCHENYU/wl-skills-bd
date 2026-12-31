@@ -41,15 +41,15 @@
 | 字段 | 类型 | 约束 |
 |---|---|---|
 | ID | String 对应的 VARCHAR/VARCHAR2 | 主键，EntityUtil 生成 |
-| COMPANY_ID | VARCHAR/VARCHAR2 | NOT NULL，租户隔离 |
-| profile.softDelete.column（默认 DELETE_FLAG） | profile 方言类型 | NOT NULL；有效值/删除值由 profile 声明，默认 1/0 |
+| COMPANY_ID | VARCHAR/VARCHAR2 | 仅按公司隔离时选用，非空 |
+| profile.softDelete.column（默认 DELETE_FLAG） | profile 方言类型 | 仅采用软删除时选用，非空。有效值/删除值由 profile 声明，默认 1/0 |
 | REVISION | INTEGER/NUMBER | NOT NULL，默认 0 |
 | CREATE_USER_NO | VARCHAR/VARCHAR2 | NOT NULL |
 | CREATE_DATE_TIME | VARCHAR/VARCHAR2 或 Profile 时间类型 | NOT NULL |
 | UPDATE_USER_NO | VARCHAR/VARCHAR2 | 可空 |
 | UPDATE_DATE_TIME | VARCHAR/VARCHAR2 或 Profile 时间类型 | 可空 |
 
-这是 ID 加七个治理字段，共八列，禁止再写“7 件套”。
+上表是可选范围。执行者按业务确认 `dataPolicy.tenant` 与 `dataPolicy.deletion`，二者相互独立。结合现有表结构确认差异，不得据此删除存量字段或改写已发布的迁移。
 
 ## 4. 索引与软删除唯一性
 

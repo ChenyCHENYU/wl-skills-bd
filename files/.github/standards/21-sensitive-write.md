@@ -17,7 +17,7 @@
 | L3 双签 | 物理删除、TRUNCATE、跨库写 | DBA + 负责人 | 备份 + roll-forward |
 | L4 DBA+窗口 | DDL（CREATE/ALTER/DROP） | DBA + 发布窗口 | Flyway + Rollback.md |
 
-> codegen 只生成 L1/L2 代码；L3/L4 必须独立运维契约经审批后执行。
+> 生成或复核代码不授权执行数据库操作。L3/L4 仍须按独立运维契约审批。
 
 ## 2. 批量写分批（锁表事故源）
 
@@ -45,7 +45,7 @@ service.saveBatch(list, 50000);
 mapper.update(null, Wrappers.<Entity>lambdaUpdate().set(Entity::getStatus, "X"));
 ```
 
-## 3. 物理删除禁令（误删事故源）
+## 3. 删除范围与依据
 
 ```java
 // ❌ 全部禁止（B17 error）
@@ -64,9 +64,10 @@ ServiceAssert.isTrue(affected == 1, "写入失败：记录不存在、无权限�
 
 | 操作 | 团队基线 | 例外 |
 |---|---|---|
-| 业务删除 | 使用 profile 声明的软删删除值（默认 DELETE_FLAG = 0） | 无 |
+| 业务撤销 | 已下发时核对下游引用、状态与回执。需要留存状态时办理作废或撤销 | 禁止以删除代替撤销 |
+| 软删除 | 契约选择 `soft` 后使用 profile 声明的有效值、删除值 | 验证查询、恢复及重建 |
 | 批量删除 | 软删 + 批量影响行数校验 | 无 |
-| 物理删除 | **禁止** | 独立运维契约 + DBA 双签 |
+| 物理删除 | 允许清除且无未处理引用时，由执行者选择 `physical`。仅生成限定主键、版本及适用公司条件的单行删除 | 执行遵守 L3 管控 |
 | TRUNCATE | **禁止** | 独立运维契约 + DBA 双签 |
 | DROP | **禁止** | DDL 走 standards/12 |
 
@@ -81,7 +82,7 @@ ServiceAssert.isTrue(affected == 1, "写入失败：记录不存在、无权限�
     DELETE FROM T
 </delete>
 
-<!-- ✅ 必须有 WHERE + 租户谓词；以下为默认 profile 的有效值示例 -->
+<!-- ✅ 必须有 WHERE，按公司隔离时另加租户谓词；以下为默认 profile 的有效值示例 -->
 <update id="resetByIds">
     UPDATE T SET STATUS = 'X'
     WHERE DELETE_FLAG = 1 AND COMPANY_ID = #{companyId} AND ID IN
@@ -132,25 +133,11 @@ try {
 
 > **禁止业务代码裸双写**：DB 写成功 + ES 写失败，导致数据不一致。必须用事务消息或 binlog 监听（Canal）异步同步。
 
-## 7. 灰度发布与必经链路启用
+## 7. 跨系统业务调用
 
-已有可用旧路径的灰度替换，或业务明确批准的可选能力，可以使用特性开关。不能因为接口是“新写”就一律增加默认关闭的开关。示例仅适用于关闭时仍执行有效旧路径的灰度：
-
-```java
-@PreAuthorize("@pms.hasPermission('xxx')")
-@PostMapping("save")
-public ApiResult<String> save(@RequestBody @Validated DTO dto) {
-    if (!featureToggle.isEnabled("sale.order.newFlow")) {
-        return legacyService.save(dto); // 灰度前走老逻辑
-    }
-    return newService.save(dto);
-}
-```
-
-- 必经入站、生产动作必需的复制/完工等链路，正常部署配置应可工作；明确批准的暂停必须显示暂停原因、积压与告警，不能静默返回成功。
-- 灰度替换按实际发布决策选择默认值、用户/租户/百分比维度与生效时限，不将示例变成所有接口的发布前置。
-- 若启用受控开关，在行为契约声明默认值、关闭时的真实结果与决策依据；关闭后可执行批准的旧路径、明确拒绝或显示待处理，不能把“未执行”标为“已完成”。
-- 正常关闭、配置缺失和配置读取失败都要验证；不能让业务调用已受理而外部效果被隐蔽开关永久吞掉。严格集成采用方式见 [集成失败场景与交付证据](../guides/integration-failure-contracts.md)。
+- 新增交接链路直接执行契约指定的调用，采用 `activation.mode=always-on`。禁止另加控制是否发起请求的功能开关、默认关闭配置或跳过即成功的分支。身份、权限、业务前置状态与幂等校验照常执行。
+- 用同一张单据核对发起、接收、回执与双方最终状态。未发起、明确拒绝、超时未知分别记录。超时先查证，未执行不得报告成功。
+- 仅为核对已有受控行为保留 `controlled` 的校验。对存量开关查明决策来源、配置缺失及关闭时的真实结果，不能擅自改变在用系统状态。参见[集成失败场景与交付证据](../guides/integration-failure-contracts.md)。
 
 ## 8. 受保护环境只读护栏（codegen/MCP 默认阻断）
 

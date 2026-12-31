@@ -70,7 +70,11 @@ try {
   assert.strictEqual(json(run("explain", "--input", "后端未知规则")).decision.status, "gap");
   assert.strictEqual(json(run("task", "--list")).list.length, 13);
   assert.strictEqual(run("task", "--type", "add-api", "--apply").status, 1);
-  assert.strictEqual(json(run("task", "--type", "extract-business-doc")).decision.status, "gap");
+  const business = json(run("task", "--type", "extract-business-doc"));
+  assert.strictEqual(business.decision.status, "needs-context");
+  assert.ok(business.decision.missingInputs.includes("catalog.config.json"));
+  assert.strictEqual(business.ready, false);
+  json(run("task", "--input", "Java 未知规则"));
   json(run("task", "--input", "后端未知规则"));
   assert.ok(observation.listGaps(runtime.options(root)).length >= 2);
 
@@ -86,7 +90,7 @@ try {
   fs.writeFileSync(path.join(root, "src", "unchecked.md"), "not a backend source file\n");
   json(run("task", "--input", "Redis 缓存缺 TTL", "--target-file", "src", "--run-id", "scope-real"));
   json(run("validate", "src", "--rules", "B13", "--run-id", "scope-real"));
-  assert.ok(json(run("status", "--run-id", "scope-real")).scopeGaps.some((item) => item.path === "src/unchecked.md"));
+  assert.ok(!json(run("status", "--run-id", "scope-real")).scopeGaps.some((item) => item.path === "src/unchecked.md"), "B13 不把未适用 Markdown 当成漏查的 Java 输入");
   fs.appendFileSync(source, "\n// user changed input");
   assert.strictEqual(json(run("status", "--run-id", "actual-cli")).validationStatus, "stale");
 

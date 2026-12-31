@@ -314,15 +314,17 @@ const configTool = {
 };
 
 const troubleshootTool = {
-  write: "readonly",
-  sideEffects: "无写入/无轮询；日志模式只读指定项目文件最近1MiB，不返回正文或修改服务",
+  write: "recorded",
+  sideEffects: "日志或回读模式提供 runId 或 WL_TASK_RUN_ID 时写本包巡检回执。只读本地样本，不返回正文或请求服务",
   name: "wls_be_troubleshoot",
-  description: "故障关键字诊断或有界本地日志巡检。logFile 显式指定项目内日志时分类崩溃、OOM、栈溢出、异常重启、数据库、消息和性能信号；输出行号/哈希/处置建议，不返回正文，不把未命中当系统健康。",
+  description: "关键字诊断、日志巡检或写后回读核对。readbackFile 核对已采集的单次写入、响应和各模块回读，不自动重发，真实联调仍未验证。logFile 仅读最近 1 MiB，分类崩溃、OOM、栈溢出、异常重启、数据库、消息和性能信号；输出行号/哈希/处置建议，不返回正文，不把未命中当系统健康。",
   inputSchema: {
     type: "object",
     properties: {
       keyword: { type: "string", description: "错误关键字（如 Communications link failure / NacosException / CrashLoopBackOff）" },
       list: { type: "boolean", description: "列出所有诊断项" },
+      runId: { type: "string", minLength: 1, description: "日志或回读核对时传入 wls_be_task 返回的 runId" },
+      readbackFile: { type: "string", minLength: 1, description: "项目内脱敏 JSON 相对路径，最多 1 MiB。与 logFile、keyword、list 互斥" },
       logFile: { type: "string", minLength: 1, description: "项目内 .log/.txt/.out/.jsonl 文件相对路径；与 keyword/list 互斥，不访问远程服务" },
     },
     additionalProperties: false,
@@ -334,7 +336,7 @@ const taskTool = {
   write: "recorded",
   sideEffects: "task 写本包 runs 计划/preflight；route/explain/status/list 只读；不执行或授权业务写入",
   name: "wls_be_task",
-  description: "任务判定与可观测性：覆盖全部13个 Skill，输出 matched/baseline/ambiguous/gap/not-applicable、runId、规则、候选与未验证项；mode=status 读取真实回执。只写本包观测状态；实际写入必须走 codegen/safe-fix/config 的计划、确认与回滚门。",
+  description: "Java 后端任务入口。接口、MyBatis、零行更新、数据不同步、死信积压、增量水位、服务日志和构建问题先传原话 input。mode=route 仅读，task 仅记录计划，status 用同一 runId 核对技能、工具和未验证项。业务写入另走预览确认。",
   outputSchema: { ...resultOutput, properties: { ...resultOutput.properties,
     notice: receipt.definitions.notice,
     records: { type: "array", items: { type: "object" } },
@@ -348,6 +350,7 @@ const taskTool = {
       list: { type: "boolean", description: "列出所有任务类型" },
       targetFile: { type: "string", description: "可选目标文件，记录输入快照，不修改" },
       mode: { type: "string", enum: ["task", "route", "explain", "status"] },
+      eventId: { type: "string", minLength: 1, description: "mode=status 配合明确的 runId 仅读取该历史事件。省略则核验当前状态。" },
       runId: { type: "string", minLength: 1 },
     },
     additionalProperties: false,
@@ -387,14 +390,14 @@ const contextTool = {
   write: "recorded",
   sideEffects: "写本包上下文边界校验回执；业务源码只读，仅读取当前模块及一跳快照",
   name: "wls_be_context",
-  description: "为当前模块构建有界上下文：扫描当前模块，最多加载一跳上下游快照，不遍历关联模块源码目录；返回文件/字节/token预算、contextHash和同runId真实边界校验回执；不修改业务源码。",
+  description: "指定 module、task 和同一 runId 构建上下文。task=抽取业务文档 时返回 businessSources 的 Java 声明和 Mapper 语句位置，业务含义待核验。仅检查当前模块、最多一跳快照及相关契约，返回预算、contextHash 和边界回执。业务源码只读。",
   inputSchema: {
     type: "object",
     required: ["module"],
     properties: {
       module: { type: "string", pattern: "^[a-z][a-zA-Z0-9]*$" },
       runId: { type: "string", minLength: 1, maxLength: 128 },
-      task: { type: "string" },
+      task: { type: "string", description: "原始请求，例如抽取业务文档。沿用已绑定模块的业务文档 runId 时可省略" },
       keywords: { type: "array", items: { type: "string" }, uniqueItems: true },
       maxFiles: { type: "integer", minimum: 3, maximum: 200 },
       maxBytes: { type: "integer", minimum: 16384, maximum: 10485760 },
@@ -410,7 +413,7 @@ const commitTool = {
   write: "readonly",
   sideEffects: "无写入；校验提交消息、git range 和钩子接入",
   name: "wls_be_commit",
-  description: "按 catalog 配置校验 type(scope): 功能点-具体内容。validate 校验单条消息，check 校验 Git range，doctor 检查版本受控 Hook 接入。只读。",
+  description: "按 catalog 配置校验 type(scope): message，说明格式由 commit.requireDetailSeparator 决定。validate 校验单条消息，check 校验 Git range，doctor 检查版本受控 Hook 接入。只读。",
   inputSchema: {
     type: "object",
     required: ["mode"],

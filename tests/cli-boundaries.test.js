@@ -33,9 +33,16 @@ try {
   }
   const preview = json(run("init", `--target=${b}`, "--json"));
   assert.equal(preview.projectRoot, b);
+  assert.deepEqual(preview.mcp.hosts, ["codex"]);
+  for (const flags of [["--mcp=false"], ["--mcp", "false"], ["--no-mcp", "--mcp"], ["--no-mpc"]]) {
+    const invalid = run("init", "--target", b, ...flags, "--confirm", "--plan-hash", preview.planHash, "--json");
+    assert.equal(invalid.status, 1, JSON.stringify(flags));
+    assert.deepEqual(snapshot(b), bBefore, "MCP 参数错误不能按默认开启执行");
+  }
   const installed = run("init", `--target=${b}`, `--plan-hash=${preview.planHash}`, "--confirm", "--json");
   assert.equal(installed.status, 0, installed.stderr);
   assert.equal(json(installed).result.ok, true);
+  assert.deepEqual(json(installed).result.mcp, [{ host: "codex", status: "runtime-missing", connection: "unverified" }]);
   assert.deepEqual(snapshot(a), aBefore, "指定 B 时不能写入 A");
   fs.mkdirSync(path.join(b, "src"));
   fs.writeFileSync(path.join(b, "src/GoodService.java"), "public class GoodService {\n    /** 查询当前租户记录。 */\n    public String query() { return \"ok\"; }\n}\n");
@@ -46,6 +53,14 @@ try {
     assert.doesNotMatch(result.stderr, /本次工具=/);
   }
   const validationArgs = ["validate", "src/GoodService.java", "--target", b, "--rules", "B12"];
+  const historyBefore = snapshot(b);
+  const receipt = json(run("status", "--target", b, "--run-id", "pair-check", "--json")).tools.at(-1);
+  const historical = json(run("status", "--target", b, "--run-id", "pair-check", "--event-id=" + receipt.eventId, "--json"));
+  assert.equal(historical.historyOnly, true);
+  assert.deepEqual(historical.records.map(item => item.eventId), [receipt.eventId]);
+  assert.equal(run("status", "--target", b, "--event-id", receipt.eventId).status, 1);
+  assert.equal(run("task", "--target", b, "--event-id", receipt.eventId, "--input", "检查代码").status, 1);
+  assert.deepEqual(snapshot(b), historyBefore);
   const textResult = run(...validationArgs, "--run-id", "text-receipt");
   assert.equal(textResult.status, 0, textResult.stderr);
   assert.match(textResult.stderr, /^\[WL CLI\] 本次工具=wl-skills-bd validate$/m);

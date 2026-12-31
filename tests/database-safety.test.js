@@ -93,7 +93,7 @@ try {
   assert.match(fs.readFileSync(migration.destination, "utf8"), /forbidden rewrite/, "冲突时必须保留原迁移文件");
 
   fs.writeFileSync(migration.destination, migration.content, "utf8");
-  const duplicate = path.join(tempRoot, example.output?.migration || "src/main/resources/db/migration", "V20260718_120000__other.sql");
+  const duplicate = path.join(tempRoot, example.output?.migration || "src/main/resources/db/migration", `V${example.migration.version}__other.sql`);
   fs.writeFileSync(duplicate, "-- duplicate version\n", "utf8");
   const duplicatePlan = buildPlan(contractFile, { projectRoot: tempRoot });
   assert.strictEqual(duplicatePlan.ok, false);

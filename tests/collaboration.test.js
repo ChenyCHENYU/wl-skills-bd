@@ -104,6 +104,7 @@ function objectSchema(fields, required = []) {
     required,
     properties: Object.fromEntries(fields.map((field) => [field.name, {
       type: field.type,
+      ...(field.default !== undefined ? { default: field.default } : {}),
       ...(field.format ? { format: field.format } : {}),
       ...(field.items ? { items: field.items } : {}),
       ...(field.constraints ? Object.fromEntries(Object.entries(field.constraints)
@@ -167,7 +168,7 @@ const openapi = {
   },
   components: {
     schemas: {
-      PageRequest: objectSchema(manifest.models.pageRequest, ["current", "size"]),
+      PageRequest: objectSchema(manifest.models.pageRequest, manifest.models.pageRequest.filter((field) => field.required).map((field) => field.name)),
       CreateRequest: objectSchema(manifest.models.createRequest, manifest.models.createRequest.filter((field) => field.required).map((field) => field.name)),
       UpdateRequest: objectSchema(manifest.models.updateRequest, manifest.models.updateRequest.filter((field) => field.required).map((field) => field.name)),
       Detail: objectSchema(manifest.models.detailResponse, ["id", "revision"]),
@@ -187,6 +188,18 @@ const openapi = {
 const openapiResult = compareOpenApi(manifest, openapi);
 assert.strictEqual(openapiResult.ok, true, JSON.stringify(openapiResult, null, 2));
 assert.strictEqual(openapiResult.warnings.length, 0);
+const pageRequest = openapi.components.schemas.PageRequest;
+assert.deepStrictEqual(pageRequest.required, []);
+pageRequest.required.push("current");
+assert.ok(compareOpenApi(manifest, openapi).errors.some((item) => item.code === "C208" && item.path.endsWith(".current")));
+pageRequest.required.pop();
+pageRequest.properties.size.nullable = true;
+assert.ok(compareOpenApi(manifest, openapi).errors.some((item) => item.path.endsWith(".size.nullable")));
+delete pageRequest.properties.size.nullable;
+pageRequest.properties.size.default = 11;
+assert.ok(compareOpenApi(manifest, openapi).errors.some((item) => item.path.endsWith(".size.default")));
+pageRequest.properties.size.default = 10;
+assert.strictEqual(compareOpenApi(manifest, openapi).ok, true);
 openapi.components.schemas.PageRequest.properties.size.maximum = 1000;
 assert.ok(compareOpenApi(manifest, openapi).errors.some((item) => item.path === "operations.page.requestBody.size.maximum"));
 openapi.components.schemas.PageRequest.properties.size.maximum = 200;

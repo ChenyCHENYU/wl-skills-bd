@@ -15,6 +15,10 @@
 
 ## 接入
 
+0.46.0 起，推荐新建工程执行 `wl-skills-bd java setup --json` 预览模块及文件变更，按计划确认后使用 `node .github/java-quality/check.cjs` 自查。兼容项目仍可按下述说明手动接入。
+
+0.47.0 起，采用预提交脚本的工作副本运行 `wl-skills-bd java doctor --hook` 核对真实启用目录，再用 Git 验证正反例。执行 `wl-skills-bd fix advise --staged --json` 可读取当次暂存 Java 的修复建议，保留同一问题的检查来源。正式验收由 Gate 独立负责。
+
 平台维护者审查 POM 差异后复制所需 profile，保留 `.github/java-quality/` 规则目录。业务项目不得直接批量覆盖 POM；升级模板也不会自动修改 POM。模式与命令见 [Maven 模板](maven-snippets/README.md)。
 
 - 存量项目：`wl-quality-audit` 仅生产静态报告，Gate `java-xml` 集中转换，不在各项目复制解析脚本。
@@ -33,7 +37,7 @@
 
 `enforceWarnings: false` 只能控制 Gate，不覆盖原生 Maven check 的硬失败。采用 audit 报告目标，再由 Gate `java-xml` 按规则分级；不使用 `|| true`、跳过必需检查或自动建全量基线。PMD 确定缺陷、高/中置信度 SpotBugs 正确性/安全缺陷、编译和关键测试仍阻断。普通风格/复杂度及待核实问题形成 warning，有负责人和期限。缺文件、坏报告、分析异常、依赖缺类均 invalid。
 
-本包可独立运行，不要求安装 Gate。若接入 Gate，组织风险映射、基线与豁免由 Gate 维护，本包不另存可执行的组织风险表。原生告警和成员身份须保留；Spring 协作引用不能机械复制，DTO/VO 的可变边界须按消费者复核，不能按类级注解吞掉所有告警。具体约束见 [扫描规则决策](codecc-triage.md)。本包 B32：请求缺入口 error；未知消费者的返回 DTO warn，仅序列化模型无需修改可变性，实际 Java 消费链用真实 Jackson 配置验证。
+本包可独立运行，不要求安装 Gate。若接入 Gate，组织风险映射、基线与豁免由 Gate 维护，BD 自查使用同版本分发的 Gate 规则快照，不独立维护风险口径。原生告警和成员身份须保留；Spring 协作引用不能机械复制，DTO/VO 的可变边界须按消费者复核，不能按类级注解吞掉所有告警。具体约束见 [扫描规则决策](codecc-triage.md)。本包 B32：请求缺入口 error；未知消费者的返回 DTO warn，仅序列化模型无需修改可变性，实际 Java 消费链用真实 Jackson 配置验证。
 
 ## PMD 7 与 P3C 隔离
 

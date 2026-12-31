@@ -7,6 +7,7 @@ const collaboration = require("../../lib/collaboration");
 const { loadContract } = require("../../lib/contract");
 const { runDoctor } = require("../../lib/doctor");
 const safeFix = require("../../lib/safe-fix");
+const { repairFailure } = require("../../lib/file-transaction");
 const { projectRoot, readableProjectFile } = require("../project-root");
 const { blockedResult, completedResult, previewResult, toolResult } = require("../tool-result");
 
@@ -279,12 +280,12 @@ function handleFix(args) {
     planHash: args.planHash,
     allowProductionWrites: args.allowProductionWrites === true,
   });
-  if (!result.ok) return blockedResult(`安全修复零写入：${result.reason}`, result.reason, {
+  if (!result.ok) return blockedResult(`安全修复${repairFailure(result)}`, result.reason, {
     currentPlanHash: result.expectedPlanHash || plan.planHash,
-    manual: result.manual,
+    backupId: result.backupId, unresolved: result.unresolved, manual: result.manual,
   });
   const text = [
-    `✅ 安全修复已应用：${result.applied.length} 个文件`,
+    `${result.closure.selectedOk ? "✅ 选中规则复扫通过" : "⚠️ 复扫尚未通过"}，已修改 ${result.applied.length} 个文件`,
     `复扫：fixed=${result.closure.fixed}, remaining=${result.closure.remaining}, regressions=${result.closure.regressions}`,
     `报告：${result.reportRel}`,
   ].join("\n");
@@ -420,8 +421,9 @@ function handleConfig(args) {
   if (subcommand === "fix") {
     const configFix = require("../../lib/config-fix");
     const plan = configFix.buildFixPlan(root);
+    if (!plan.ok) return blockedResult(repairFailure(plan), plan.reason);
     if (args.confirmApply !== true) {
-      return previewResult(`config fix 预览：${plan.summary.total} 处明文敏感信息，可修复 ${plan.summary.fixed}。planHash: ${plan.planHash}`, plan);
+      return previewResult(`config fix 预览：${plan.summary.total} 处明文敏感信息，可修复 ${plan.summary.fixed}。planHash: ${plan.planHash}`, configFix.publicFixPlan(plan));
     }
     const result = configFix.applyFixPlan(plan, {
       projectRoot: root,
@@ -429,7 +431,7 @@ function handleConfig(args) {
       planHash: args.planHash,
       allowProductionWrites: args.allowProductionWrites === true,
     });
-    if (!result.ok) return blockedResult(`config fix apply 未执行：${result.message || result.reason}`, result.reason, result);
+    if (!result.ok) return blockedResult(`config fix ${repairFailure(result)}`, result.reason, result);
     return completedResult(`✅ config fix 完成：修复 ${result.closure.fixed}，剩余 ${result.closure.remaining}`, result);
   }
   return blockedResult(`未知 config 子命令：${subcommand}（支持 doctor/init/migrate/fix）`, "invalid-input");
@@ -437,17 +439,28 @@ function handleConfig(args) {
 
 function handleTroubleshoot(args) {
   const ts = require("../../lib/troubleshoot");
+  if (args.readbackFile !== undefined) {
+    if (args.logFile !== undefined || args.keyword !== undefined || args.list === true) return blockedResult("readbackFile 与 logFile、keyword、list 不能同时使用", "invalid-input");
+    try {
+      const { inspectReadback, formatReadback } = require("../../lib/readback-evidence");
+      const result = inspectReadback(projectRoot(), args.readbackFile, { runId: args.runId });
+      return toolResult(formatReadback(result), result);
+    } catch (error) { return blockedResult(error.message, "invalid-readback-input"); }
+  }
+  if (args.runId !== undefined && args.logFile === undefined) return blockedResult("runId 仅用于 logFile 或 readbackFile", "invalid-input");
   if (args.logFile !== undefined) {
     if (args.keyword || args.list === true) return blockedResult("logFile 与 keyword/list 不能同时使用", "invalid-input");
     try {
-      const result = require("../../lib/runtime-log").inspectRuntimeLog(projectRoot(), args.logFile);
-      return toolResult(`日志巡检：${result.summary.signals} 个信号，${result.summary.errors} 个严重信号。${result.limits}`, result, !result.ok);
+      const result = require("../../lib/task-runtime").runtimeLog(projectRoot(), args.logFile, { runId: args.runId });
+      const recent = result.findings.slice(-3).map(item =>
+        `${item.title}（${result.file} ${item.line === null ? "窗口行" : "行"}${item.line ?? item.lineInWindow}）`);
+      return toolResult([`日志巡检完成：${result.summary.signals} 个信号，${result.summary.errors} 个严重信号；修复未验证。`, ...recent, result.limits].join("\n"), result);
     } catch (error) { return blockedResult(error.message, "invalid-log-input"); }
   }
   if (args.list === true) {
     return toolResult("故障诊断项：\n" + ts.listAllDiagnostics().map((d) => `  ${d.id}: ${d.title}`).join("\n"), { ok: true, list: ts.listAllDiagnostics() });
   }
-  if (!args.keyword) return blockedResult("troubleshoot 需要 keyword 参数或 list=true", "invalid-input");
+  if (!args.keyword) return blockedResult("troubleshoot 需要 keyword、logFile、readbackFile 或 list=true", "invalid-input");
   const result = ts.troubleshoot(args.keyword);
   return toolResult(result.output, result, !result.ok);
 }
@@ -457,14 +470,16 @@ function handleTask(args) {
   const runtime = require("../../lib/task-runtime");
   if (args.apply !== undefined) return blockedResult("task 是只读指挥层；实际写入必须走现有计划、确认与回滚链", "invalid-input");
   if (args.mode === "status") {
-    const result = runtime.status(projectRoot(), { runId: args.runId });
-    return toolResult(runtime.observation.formatStatus(result), result, result.ok === false);
+    const result = runtime.status(projectRoot(), { runId: args.runId, eventId: args.eventId });
+    return toolResult(result.historyOnly ? "" : runtime.observation.formatStatus(result), result, result.ok === false);
   }
+  if (args.eventId !== undefined) return blockedResult("读取历史证据请传 mode=status、runId 和 eventId。", "invalid-input");
   if (args.list === true) return toolResult("任务类型：\n" + router.listTasks().map((item) => `${item.id}: ${item.name}`).join("\n"), { ok: true, list: router.listTasks() });
   if (!args.input && !args.type) return blockedResult("task 需要 input 或 type 参数，或 list=true", "invalid-input");
   const result = runtime.task(projectRoot(), args.input || "", { type: args.type, persist: !["route", "explain"].includes(args.mode), runId: args.runId, targets: args.targetFile ? [args.targetFile] : [] });
   const lines = [runtime.observation.formatDecision(result), "计划尚未执行，模型读取尚未验证"];
-  if (result.taskId && result.decision.status !== "baseline") lines.push(router.formatTaskPlan(router.getTask(result.taskId), { targetFile: args.targetFile }));
+  if (result.eventId) lines.push(`本条证据用 wls_be_task 传 mode=status、原 runId 和 eventId=${result.eventId} 查看。`);
+  if (result.taskId && result.decision.status !== "baseline") lines.push(router.formatTaskPlan(result, { targetFile: args.targetFile }));
   return toolResult(lines.join("\n"), result, result.decision.status === "gap" || result.decision.status === "ambiguous");
 }
 
@@ -538,9 +553,13 @@ function handleContext(args) {
     maxTokens: args.maxTokens,
     maxHops: args.maxHops,
   });
-  if (!result.ok) return blockedResult((result.errors || []).map((item) => `${item.path || item.code}: ${item.message}`).join("\n"), result.reason, result);
+  if (!result.ok) {
+    const details = (result.errors || []).map(item => item.message);
+    if (result.refreshCommand) details.push("请先预览 " + result.refreshCommand);
+    return blockedResult(details.join("\n"), result.reason, result);
+  }
   return toolResult(
-    `上下文包：${result.module}；边界验证=${result.validationStatus}；runId=${result.runId}；扫描模块 ${result.scanPolicy.scannedModules.join(", ")}；加载一跳快照 ${result.scanPolicy.loadedSnapshotModules.join(", ") || "无"}；选择 ${result.selection.selectedFiles} 个文件 / 约 ${result.selection.selectedTokens} tokens`,
+    `上下文包：${result.module}；边界验证=${result.boundaryStatus}；本次验证=${result.validationStatus}；runId=${result.runId}；扫描模块 ${result.scanPolicy.scannedModules.join(", ")}；加载一跳快照 ${result.scanPolicy.loadedSnapshotModules.join(", ") || "无"}；选择 ${result.selection.selectedFiles} 个文件 / 约 ${result.selection.selectedTokens} tokens` + require("../../lib/business-sources").formatSources(result.businessSources),
     result,
   );
 }
@@ -575,8 +594,7 @@ function handleTest(args) {
   if (args.mode === "scenarios") {
     const result = testCodegen.listServiceTestScenarios(file, { projectRoot: root });
     if (!result.ok) return blockedResult(`契约校验失败\n${validationText(result)}`, "invalid-contract", { errors: result.errors });
-    const count = result.operations.reduce((total, operation) => total + operation.scenarios.length, 0);
-    return toolResult(`业务行为契约测试场景：${count} 个`, result);
+    return toolResult(`共 ${result.scenarioCount} 个测试场景，含新增及更新冲突。尚未执行测试。`, result);
   }
   const result = testCodegen.generateServiceTest(file, { projectRoot: root });
   if (!result.ok) return blockedResult(`契约校验失败\n${validationText(result)}`, "invalid-contract", { errors: result.errors });
@@ -648,7 +666,7 @@ function handleReview(args) {
       return previewResult(`项目断言修复预览：${preview.actions.length} 个文件；planHash=${preview.planHash}`, preview);
     }
     const result = engine.applyAssertionFixPlan(plan, { confirm: args.confirmApply === true, planHash: args.planHash, allowProductionWrites: args.allowProductionWrites === true });
-    return result.ok ? completedResult(`项目断言修复完成：${result.applied.length} 个文件`, result) : blockedResult(`项目断言修复零写入/已回滚：${result.reason}`, result.reason, result);
+    return result.ok ? completedResult(`项目断言修复完成：${result.applied.length} 个文件`, result) : blockedResult(`项目断言修复${repairFailure(result)}`, result.reason, result);
   }
   if (mode === "repair-advise") {
     const result = require("../../lib/repair").adviseRepairs(root, { module: args.module, rules: args.rules });

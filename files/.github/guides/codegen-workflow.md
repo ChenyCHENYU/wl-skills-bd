@@ -62,15 +62,32 @@ wl-skills-bd codegen apply wl-contract.json \
 | Test（2） | ServiceTest、ControllerTest |
 | Collaboration（2） | 机器可读 backend-contract.json、与 `wl-skills-kit` 对接的 api.md |
 
+### 按实体选择数据策略
+
+先由执行者结合单据、授权范围、留存及关联关系确认 `wl-contract.json` 的 `dataPolicy`。示例 `{"tenant":"none","deletion":"soft"}` 仅代表无公司边界且需保留原记录。
+
+| 业务条件 | 契约选择 | 核验 |
+|---|---|---|
+| 公司隔离 | `tenant=company` | 从可信上下文取值，验证跨公司读写被拒绝。 |
+| 无公司边界 | `tenant=none` | 不生成公司列或公司谓词。核对身份、角色与记录范围。 |
+| 能控制全部读写，且需要留存 | `deletion=soft` | 验证查询、恢复、唯一约束和重复重建。 |
+| 允许清除且无未处理引用 | `deletion=physical` | 限定主键、版本和适用公司条件，复核受影响行数及留存要求。 |
+
+已下发、已产生实绩或被引用时，先按业务流程确认能否撤销及对方回执，不直接套用通用删除。未声明策略时，预览展示存量兼容候选并提出 `Q-DATA-POLICY`。执行者确认该候选才可按原确认流程继续，否则修改契约再预览。公司列、删除标志对应的设计、索引及验证 SQL 应同时核对。
+
+将实体契约放在登记的 contractRoots 或兼容目录。B7、B17、B18 仅对校验通过且路径匹配的 Service 和 Mapper XML 应用选择。跨表、手写复杂 SQL 需另行复核。实际数据库操作沿用原审批路径。
+
 生成边界：
 
 - CreateDTO 不含 id、租户、软删、版本和审计字段；UpdateDTO 强制 id/revision，业务字段使用 Patch 语义。
-- 每个顶层业务字段必须显式声明 `writable`；命令请求字段必须由 patch.fromRequest 或已确认实现消费。
+- 每个顶层业务字段必须显式声明 `writable`。命令业务字段由 `patch.fromRequest` 消费，单条修改的 `expectedRevision` 只用于比较版本。
+- 标准修改提交编辑时的 `revision`。单条 POST、PUT 或 PATCH 命令也需要拒绝过期提交时，在 `requestFields` 添加 `{"name":"expectedRevision","javaType":"Integer","required":true,"comment":"编辑时版本"}`。主键从路径或请求体获取，不能把同一个版本用于多条记录。
+- 生成服务先核对提交快照和查询版本，再将同一快照传入原子 SQL。并发冲突或更新行数不等于 1 时抛错。响应丢失后先回读，不要把最新版本塞回旧请求自动重试。未声明快照的旧命令仍遵循原有状态前置条件，不能据此承诺抵御串行重放。新增、批量和外部副作用按各自契约验证。
 - PageDTO 的 JSON body 同时承载 current/size 与查询条件；命令统一使用 OperationRequestDTO，不生成散落 RequestParam。
 - VO/PageVO 不继承 Entity；返回字段只能来自契约白名单。详情 VO 固定返回 revision，完成乐观锁读写闭环。
-- Service 从 `AuthUtil` 取租户；更新/软删走显式原子 SQL，同时限定 ID、COMPANY_ID、DELETE_FLAG=1、REVISION 并检查影响行数。
+- Service 按适用的业务范围校验访问。更新与删除限定 ID、REVISION 和适用的公司、有效标记，检查影响行数。
 - 自定义 batch 单次最多 1000 条，先完成全量存在性/前置条件校验，再在同一事务更新，避免捕获异常后提交半批数据。
-- Mapper XML 显式列名、显式租户条件、常驻软删除条件和稳定排序。
+- Mapper XML 显式列名、适用的数据条件和稳定排序。
 - Flyway 只生成正向版本迁移；ALTER 强制 expand/contract 分阶段，版本不可变；恢复说明必须经 DBA/发布审批，不生成自动执行的 `U` 或反向 `V` 脚本。
 
 ## 5. 业务扩展保护区

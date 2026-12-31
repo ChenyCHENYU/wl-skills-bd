@@ -4,7 +4,7 @@
 
 `pmd-ruleset.xml` 是共享 PMD 7 规则集，覆盖：
 
-- 资源关闭、空 catch、equals/hashCode 和字符串比较；
+- 判空短路条件 BrokenNullCheck、资源关闭、空 catch、equals/hashCode 和字符串比较；
 - 字符串大小写转换显式 Locale、硬编码加密密钥、固定 IV；
 - 未使用局部变量/私有方法、参数重赋值；
 - 循环内实例化、重复 String 构造和循环字符串拼接；

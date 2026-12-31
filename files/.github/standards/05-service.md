@@ -9,10 +9,12 @@ Service 是用例编排和事务边界，负责权限之后的数据归属校验
 ## 2. 查询
 
 - 分页参数使用 `JhPage<XxxPageVO>`，禁止 raw type。
-- 详情和列表查询必须带租户条件；租户值由 `AuthUtil.getLoginCompanyId()` 获取，禁止从 DTO 接收。
-- `getById` 不是仅按主键查询，而是按 `id + companyId + deleteFlag` 数据归属查询。
+- 按公司隔离的实体，详情和列表查询必须带租户条件；租户值由 `AuthUtil.getLoginCompanyId()` 获取，禁止从 DTO 接收。
+- `getById` 按主键查询并核对归属。仅在适用时加入公司、软删除条件。
 
 ## 3. 新增
+
+以下示例适用于按公司隔离且采用软删除的实体。没有公司边界时使用 `EntityUtil.setCreatePropWithoutCo`。
 
 ```java
 @Transactional(rollbackFor = Exception.class)
@@ -34,16 +36,16 @@ public String save(XxxCreateDTO dto) {
 ## 4. 修改
 
 - UpdateDTO 必须含 id/revision；`@Version` 只保留模型语义，受管写必须使用显式原子 SQL 校验 revision。
-- 先按当前租户查询，再复制允许修改的白名单字段。
+- 先按实际授权范围查询，再复制允许修改的白名单字段。
 - 禁止覆盖 id、companyId、deleteFlag、createUserNo、createDateTime。
 - Patch 语义忽略 null；PUT 全量替换必须由契约明确声明。
 - 更新影响行数为 0 时提示并发更新或记录不存在。
 
 ## 5. 删除
 
-- 默认只允许软删除：`DELETE_FLAG` 从 1 变为 0，并填充更新审计字段。
-- 默认模板不生成 `deleteBatchIds` 等物理删除入口。
-- 物理删除只能由单独的运维/数据治理契约生成，必须预览 SQL、人工确认和审计。
+- 根据保留、恢复和引用要求选择 `dataPolicy.deletion`，详见 standards/12、21。
+- 软删除使用 profile 生效值并填充更新审计字段。物理清除使用 `physicalDeleteAtomic`，保留主键与版本约束，禁止以通用批量删除替代。
+- 存在下游引用时必须先办理业务撤销，通用 CRUD 不能代替跨模块流程。
 
 ## 6. 事务
 
@@ -73,11 +75,11 @@ public String save(XxxCreateDTO dto) {
 3. **构造 patch**：按 patch 字段列表逐字段 setXxx
 4. **持久化**：`EntityUtil.setUpdateProp` + `updateAtomic(entity, companyId, expectedRevision)` + 影响行数校验；SQL 必须同时限定 `ID + COMPANY_ID + DELETE_FLAG=1 + REVISION` 并原子递增版本
 
-`kind=batch` 时由独立 OperationRequestDTO 接收 `ids` 与业务参数。Service 先去重并限制单批最多 1000 条，再一次性按租户加载全部有效记录、校验数量与前置条件，最后逐条执行原子版本写。任一项失败必须抛异常并回滚整批；成功响应固定为 `{successCount, failureCount: 0, failures: []}`，禁止用“部分成功”掩盖未知事务状态。
+`kind=batch` 时由独立 OperationRequestDTO 接收 `ids` 与业务参数。Service 先去重并限制单批最多 1000 条，再一次性按授权范围加载全部有效记录、校验数量与前置条件，最后逐条执行原子版本写。任一项失败必须抛异常并回滚整批；成功响应固定为 `{successCount, failureCount: 0, failures: []}`，禁止用“部分成功”掩盖未知事务状态。
 
 合并/统合类批量命令必须声明 `batchPolicy`，所有一致性与分组校验仅作用于请求 ids 对应的 `selected-only` 集合。不得为了复用旧逻辑加载同浇次/同批次的未选记录并参与判断。
 
-新增/修改的业务去重由 `businessKeys[]` 驱动：字段组合以业务确认口径为准，统一归一化、限定当前租户和有效数据，更新排除自身。异常消息必须直观指出业务对象；Service 预检负责用户体验，`databaseConstraintRef` 指向的数据库策略负责并发竞态，两者缺一不可。
+新增/修改的业务去重由 `businessKeys[]` 驱动：字段组合以业务确认口径为准，统一归一化、限定实际数据范围及适用的有效状态，更新排除自身。异常消息必须直观指出业务对象；Service 预检负责用户体验，`databaseConstraintRef` 指向的数据库策略负责并发竞态，两者缺一不可。
 
 业务命令命名规范与 wl-skills-kit api-contract 对齐；B5 规则识别全部业务命令前缀，确保 `@Transactional` 覆盖。请求字段必须由独立 OperationRequestDTO 承载并执行 Bean Validation；契约声明的每个请求字段必须被 `patch.fromRequest` 或其他已确认实现消费，防止“接口收了参数但业务未使用”。
 

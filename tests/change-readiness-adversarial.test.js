@@ -8,6 +8,7 @@ const { spawnSync } = require("child_process");
 const { hashFile } = require("../lib/manifest");
 const { inspectChangeReadiness, EVIDENCE } = require("../lib/change-readiness");
 const { buildFilePlan, applyFilePlan } = require("../lib/file-transaction");
+const { jar: fixtureJar, mavenConsole, releaseNote } = require("./fixtures/change-readiness-evidence");
 
 const roots = [];
 let scenarios = 0;
@@ -44,10 +45,10 @@ function caseOf(work) { work(); scenarios += 1; }
 function buildEvidence(root, artifact = "other:helper:4.0") {
   const [group, name, version] = artifact.split(":");
   const jar = `repo/${group.replace(/\./g, "/")}/${name}/${version}/${name}-${version}.jar`;
-  write(root, jar, Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+  write(root, jar, fixtureJar);
   const report = "target/surefire-reports/TEST-demo.MathTest.xml";
   write(root, report, '<testsuite><testcase classname="demo.MathTest" name="adds"/></testsuite>');
-  write(root, "target/build.log", `Downloaded from fixture: https://example.invalid/${jar.slice(5)} (100 B)\nBUILD SUCCESS\n`);
+  write(root, "target/build.log", mavenConsole("demo", "service", jar.slice(5)));
   const inputs = { "pom.xml": hash(root, "pom.xml") };
   json(root, "target/execution.json", {
     schemaVersion: 1, kind: "test-execution", bindingId: "change-readiness",
@@ -71,17 +72,17 @@ function dependencyPom(apiVersion) {
 function ddlEvidence(root, sql, type = "varchar(50)", nullable = true) {
   const migration = "db/new.sql";
   write(root, migration, sql);
-  write(root, "ENVIRONMENTS.md", "<!-- wl-ddl-environments: dev,sit -->\ndev manual\nsit manual\n");
-  write(root, "RELEASE.md", `${migration}\ndev sit\n`);
+  write(root, "AGENTS.md", "<!-- wl-ddl-environments: dev=manual@fixture-dev,sit=manual@fixture-sit -->\n");
+  write(root, "RELEASE.md", releaseNote(migration, [["dev", "manual"], ["sit", "manual"]]));
   const environments = ["dev", "sit"].map(name => {
     const snapshotRef = `${name}-snapshot.json`;
-    json(root, snapshotRef, { environment: name, exportedAt: new Date().toISOString(),
+    json(root, snapshotRef, { environment: name, targetId: `fixture-${name}`, exportedAt: new Date().toISOString(),
       tables: [{ name: "hx_cxdb1.pl_burden_rslt", columns: [{ name: "equipment_code", dbType: type, nullable }] }] });
     return { name, mode: "manual", snapshotRef };
   });
-  const refs = [migration, "ENVIRONMENTS.md", "RELEASE.md", ...environments.map(env => env.snapshotRef)];
+  const refs = [migration, "AGENTS.md", "RELEASE.md", ...environments.map(env => env.snapshotRef)];
   const proof = { schemaVersion: 1, inputs: Object.fromEntries(refs.map(ref => [ref, hash(root, ref)])),
-    ddl: { sourceRef: "ENVIRONMENTS.md", releaseNoteRef: "RELEASE.md", migrationRefs: [migration], environments } };
+    ddl: { sourceRef: "AGENTS.md", releaseNoteRef: "RELEASE.md", migrationRefs: [migration], environments } };
   json(root, EVIDENCE, proof);
   return proof;
 }

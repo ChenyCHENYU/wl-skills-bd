@@ -6,7 +6,7 @@
 
 - Entity 继承 `CoreEntity`，复用实际存在的六个字段：`id/companyId/createUserNo/updateUserNo/createDateTime/updateDateTime`。
 - 当前基类的时间字段是 String，新模板必须保持兼容；新平台 Profile 可选择 `LocalDateTime`，但不可在同一模块混用。
-- `CoreEntity` 不含 `deleteFlag/revision`，业务 Entity 必须显式声明：
+- 无公司边界时用 `@TableName(excludeProperty = {"companyId"})` 排除基类字段的持久化。始终保留 `revision`，只在契约选择软删除时生成 `deleteFlag` 和 `@TableLogic`。以下示例采用默认软删除值。
 
 ```java
 @TableLogic(value = "1", delval = "0")

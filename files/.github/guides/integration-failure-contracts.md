@@ -28,7 +28,7 @@
 
 按实际调用选择 `delivery.mode=direct` 或 `outbox`，用 `decisionRef` 指向设计依据，并用 `completion` 区分远端确认和可见的待处理状态。需要 outbox 时，在 `delivery.outbox` 声明 `driverRef`、`recoveryRef` 和 `maxLagSeconds`。对应场景须覆盖提交后退出、认领后退出、没有新请求时的积压清理，以及远端已受理但本地完成回写报错或更新零行。回写失败时保留可核验状态，按已确认的幂等和恢复协议处理。
 
-必经链路可声明 `activation.mode=always-on`。受控暂停或灰度使用 `controlled`，填写 `defaultEnabled`、`disabledOutcome`、`decisionRef` 并验证 `disabled-visible` 场景。默认关闭必须有可见的暂停结果。已有回退路径时实际验证关闭分支的业务效果，静默成功会被行为校验拒绝。
+新增跨系统调用采用 `activation.mode=always-on`，不生成调用开关。既有链路声明 `controlled` 时，核对 `defaultEnabled`、`disabledOutcome`、`decisionRef` 并验证 `disabled-visible` 场景。默认关闭必须有可见的暂停结果。已有回退路径时实际验证关闭分支的业务效果，静默成功会被行为校验拒绝。
 
 每个 `guards` 条目用 `owner`、`enforcedBy`、`purpose`、`onMissing` 和 `sourceRef` 声明条件。调用方受托执行会阻断业务的提供方条件时，补 `delegationRef`。身份、格式等必填校验与允许后补的主档分别声明，补充信息缺失不能拒绝协议允许的原始事实。已有接口、职责归属与复用原则见 [韧性规范](../standards/22-resilience.md)。
 
@@ -86,6 +86,10 @@ B17 识别 SQL 执行位置、本地常量别名，以及本文件最多四层�
 ```
 
 执行回执采用 [execution-evidence.schema.json](../../.wl-skills-bd/schemas/execution-evidence.schema.json)。`bindingId` 匹配当前 binding，`inputs` 包含 adapter 配置、当前契约及 source/config/test refs 的 SHA256；`reports` 指向带 SHA256 的真实 JUnit XML；`scenarios` 把场景ID映射到唯一成功的 `classname#name`。采用行为契约后，其场景会一起要求执行证据。0测试、失败、过期、输入漂移、报告不一致和未批准跳过均保持未验证。
+
+严格模式中，每个场景对应独立的 JUnit 记录，并在 `testRefs` 中绑定该 Java 测试的可核对断言。例如直接比较实际回写状态，或对实际调用断言预期拒绝。同名方法若遮蔽了 JUnit 或 AssertJ 的静态导入，请显式调用框架断言。恒真断言和同一用例被多个场景复用都不能通过。JUnit Jupiter 参数化测试可使用当前 Surefire 报告中不同的执行索引，参数需用于被断言的调用、预期或结果，单独用于失败提示文案不足以证明场景差异。自定义断言和复杂编排暂需补用可直接核对的用例。这里核对已执行用例和断言形态，实际生产状态仍以独立环境验收为准。
+
+静态事务扫描的 `transactionAnalysis.callChainCoverage` 会单独标明调用链覆盖。预算截断或未解析委托仍显示 partial，即使文件扫描完成；已识别的同步 Feign、HTTP 或 MQ 链路仍按 B20 报出。
 
 ### 5.1 将关键链路纳入交付门禁
 

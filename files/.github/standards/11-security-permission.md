@@ -92,7 +92,7 @@ String userName   = user.getUserName();    // 姓名
 
 ### 4.1 建表强制（与 standards/12 联动）
 
-所有业务表**必含** `COMPANY_ID` 字段。
+按公司隔离的实体使用 `COMPANY_ID`。无公司边界时，执行者在实体契约声明 `dataPolicy.tenant=none`，不构造虚假公司值。身份、角色、操作权限和实际记录范围仍须核对。以下租户示例仅适用于存在该边界的业务。
 
 ### 4.2 推荐方案：MyBatis-Plus 多租户插件（官方，自动注入）
 
@@ -125,7 +125,7 @@ public MybatisPlusInterceptor mybatisPlusInterceptor() {
 
 ### 4.3 备选方案：显式过滤（插件未启用时）
 
-若团队未启用并经过 doctor 验证的多租户插件，所有 SELECT/UPDATE/DELETE **必须显式**带 COMPANY_ID 条件：
+按公司隔离且未采用经 doctor 验证的多租户插件时，所有 SELECT/UPDATE/DELETE **必须显式**带 COMPANY_ID 条件：
 
 下例采用默认 profile 的 `DELETE_FLAG = 1`；项目覆盖软删值后必须使用该 profile 的有效值。
 
@@ -179,7 +179,7 @@ obj.put(COMPANY_ID.name(), "1");                                 // 所有租户
 |--------|:---:|---------|
 | Controller 接口缺 @PreAuthorize | 🔴 | B1 regex |
 | 使用 @PreAuthorize 但未启用方法安全 | 🔴 | B24 project gate |
-| SELECT/UPDATE/DELETE 缺 COMPANY_ID 或未验证租户插件 | 🔴 | B7 XML/SQL 结构检查 |
+| 按公司隔离时，SELECT/UPDATE/DELETE 缺 COMPANY_ID 或未验证租户插件 | 🔴 | B7 XML/SQL 结构检查 |
 | **COMPANY_ID 硬编码**（如 "1"）| 🔴 | regex：搜索 `"1"` 字面量赋给 companyId |
 | 从请求参数取 userId/companyId | 🔴 | 人工/AI |
 | 公开接口返回敏感数据 | 🔴 | 人工 |

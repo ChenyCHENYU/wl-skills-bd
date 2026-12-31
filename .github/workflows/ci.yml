@@ -39,6 +39,10 @@ jobs:
         run: npm audit --omit=dev --audit-level=moderate
       - if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: npm run verify:quality-maven
+      - if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: npm run verify:java-preflight -- --online
+      - if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: npm run verify:java-staged
       - run: npm pack --dry-run --ignore-scripts
 
   compatibility:

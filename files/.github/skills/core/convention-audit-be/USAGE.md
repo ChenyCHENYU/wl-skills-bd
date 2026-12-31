@@ -9,7 +9,7 @@ wl-skills-bd validate src/main --format markdown --output reports/AUDIT_BE.md
 wl-skills-bd validate src/main --format sarif --output reports/backend.sarif
 ```
 
-默认 error 返回非零；`--strict` 让 warning 也失败；`--quick` 跳过 B9~B12，只用于反馈迭代，不能替代最终全扫。
+默认 error 返回非零；`--strict` 遇到警告、证据不完整或无法确认的变更基线也返回非零；`--quick` 跳过 B9~B12，只用于反馈迭代，不能替代最终全扫。
 
 `--rules` 不是输出过滤：执行器会在文件发现前构建最小规则计划，只读取相关类型并返回 `execution.executedGroups/scan`。`quick`、`staged` 和显式变更文件都会返回 partial coverage；交付前必须补 full。
 

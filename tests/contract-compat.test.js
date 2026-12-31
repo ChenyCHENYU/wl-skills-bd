@@ -66,6 +66,19 @@ assert.strictEqual(inspectedProjection.descriptor.fields[0].name, "messageId");
 assert.strictEqual(inspectedProjection.descriptor.apiMode, "source-observed");
 assert.deepStrictEqual(inspectedProjection.descriptor.migrations, ["V20260830_120000__create_l2.sql"]);
 
+const report = {
+  contractKind: "integration-projection", contractId: "monthly-report",
+  entity: { name: "MonthlyReport", table: "monthly_report" },
+  operations: [{ method: "GET", path: "/reports/month" }],
+};
+const manual = compat.inspectContract(report);
+assert.equal(manual.ok, false);
+assert.equal(manual.codegenSafe, false);
+assert.ok(manual.errors.some(item => item.code === "K130" && /人工核对.*不要补造/.test(item.message)));
+for (const oms of [{ omsFields: [] }, { mesInternalFields: ["company_id"] }]) {
+  assert.ok(compat.inspectContract({ ...report, ...oms }).errors.some(item => item.code === "K130" && item.path === "$.omsFields"));
+}
+
 const collision = structuredClone(projection);
 collision.mesInternalFields.push("message_id");
 assert.ok(compat.inspectContract(collision, { projectRoot: ROOT }).errors.some((item) => item.code === "K137"));

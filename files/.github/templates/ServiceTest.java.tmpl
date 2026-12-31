@@ -1,15 +1,22 @@
 package {{rootPackage}}.{{module}}.service;
 
 import {{rootPackage}}.api.dto.{{module}}.{{Entity}}CreateDTO;
+import {{rootPackage}}.api.dto.{{module}}.{{Entity}}UpdateDTO;
 {{#customRequestDtos}}
 import {{rootPackage}}.api.dto.{{module}}.{{requestDtoName}};
 {{/customRequestDtos}}
 import {{rootPackage}}.api.entity.{{module}}.{{Entity}};
 import {{rootPackage}}.{{module}}.mapper.{{Entity}}Mapper;
+import com.jhict.common.auth.util.AuthService;
+import com.jhict.common.auth.util.AuthUtil;
 import com.jhict.common.core.exception.ServiceException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -17,6 +24,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 /**
@@ -32,16 +40,36 @@ import static org.mockito.Mockito.when;
  * @author wl-skills-bd codegen
  */
 @ExtendWith(MockitoExtension.class)
+@Isolated("jh4j 3.1 的 AuthUtil 缓存静态 AuthService")
+@Execution(ExecutionMode.SAME_THREAD)
 class {{Entity}}ServiceTest {
 
     @Mock private {{Entity}}Mapper mapper;
 
+    @Mock private AuthService testAuthService;
+
+    private Object previousAuthService;
+    private boolean authServiceInstalled;
     private {{Entity}}Service service;
 
     @BeforeEach
     void setUp() {
         service = new {{Entity}}Service();
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
+        // 部分拒绝场景在审计字段填充前返回，仅身份存根允许未使用。
+        lenient().when(testAuthService.getLoginCompanyId()).thenReturn("test-company");
+        lenient().when(testAuthService.getLoginUserNo()).thenReturn("test-user");
+        previousAuthService = ReflectionTestUtils.getField(AuthUtil.class, "authService");
+        ReflectionTestUtils.setField(AuthUtil.class, "authService", testAuthService);
+        authServiceInstalled = true;
+    }
+
+    @AfterEach
+    void restoreAuthService() {
+        if (authServiceInstalled) {
+            ReflectionTestUtils.setField(AuthUtil.class, "authService", previousAuthService);
+            authServiceInstalled = false;
+        }
     }
 
     @Test
@@ -60,6 +88,35 @@ class {{Entity}}ServiceTest {
 
         assertEquals("1000000000000000001", service.save(dto));
     }
+
+    @Test
+    void updateRejectsReplayedRevision() {
+        {{Entity}}UpdateDTO dto = new {{Entity}}UpdateDTO();
+        dto.setId("1000000000000000001");
+        dto.setRevision(0);
+        {{Entity}} entity = new {{Entity}}();
+        entity.setId(dto.getId());
+        entity.setRevision(1);
+        when(mapper.selectActiveById(any(), any())).thenReturn(entity);
+
+        assertThrows(ServiceException.class, () -> service.updateById(dto));
+    }
+{{^updateBusinessKeysPresent}}
+
+    @Test
+    void updateRejectsConcurrentChange() {
+        {{Entity}}UpdateDTO dto = new {{Entity}}UpdateDTO();
+        dto.setId("1000000000000000001");
+        dto.setRevision(0);
+        {{Entity}} entity = new {{Entity}}();
+        entity.setId(dto.getId());
+        entity.setRevision(0);
+        when(mapper.selectActiveById(any(), any())).thenReturn(entity);
+        when(mapper.updateAtomic(any({{Entity}}.class), any(), any())).thenReturn(0);
+
+        assertThrows(ServiceException.class, () -> service.updateById(dto));
+    }
+{{/updateBusinessKeysPresent}}
 {{customTestsSection}}
 
     // <wl-custom name="tests">

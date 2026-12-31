@@ -121,7 +121,7 @@ wl-skills-bd fix policy plan --assertions PLATFORM_TIMEOUT --json
 
 ## MCP
 
-`init` 会安装编辑器配置。18 个工具及写入确认协议见 `mcp-workflow.md`。CLI 与 MCP 共用同一实现；`wls_be_review` 提供变更门禁、平台适配、项目断言、供应链和修复分级，`wls_be_contract` 提供 inspect/migrate/impact/integration-inspect，`wls_be_catalog` 提供分区读取和 integration-audit。不要把 MCP 当作绕过 planHash/人工评审的后门。
+`init` 确认后默认给所选客户端配置 MCP，服务使用项目本地依赖。18 个工具及写入确认协议见 `mcp-workflow.md`。CLI 与 MCP 共用同一实现。`wls_be_review` 提供变更门禁、平台适配、项目断言、供应链和修复分级，`wls_be_contract` 提供 inspect/migrate/impact/integration-inspect，`wls_be_catalog` 提供分区读取和 integration-audit。写入仍遵循预览、确认和评审要求。
 
 MCP 默认使用 `response.mode=summary` 和有界 `maxItems/maxBytes`；超预算结果从 `nextCursor` 续取，禁止为了获取正文反复执行同一全量工具。
 

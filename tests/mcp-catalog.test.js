@@ -27,7 +27,7 @@ test("MCP 运行时完整 Schema 与宿主投影各自同源，副作用和安�
     wls_be_doctor: "readonly", wls_be_codegen: "gated", wls_be_contract: "gated",
     wls_be_safe_fix: "gated", wls_be_standards: "readonly", wls_be_templates: "readonly",
     wls_be_db_preview: "readonly", wls_be_export_permissions: "gated", wls_be_config: "gated",
-    wls_be_troubleshoot: "readonly", wls_be_task: "recorded", wls_be_catalog: "gated",
+    wls_be_troubleshoot: "recorded", wls_be_task: "recorded", wls_be_catalog: "gated",
     wls_be_context: "recorded", wls_be_commit: "readonly", wls_be_test: "readonly",
   };
   assert.deepEqual(TOOLS.map((tool) => tool.name), Object.keys(expectedWrite));

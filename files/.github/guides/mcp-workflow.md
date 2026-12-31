@@ -20,10 +20,10 @@
 | `wls_be_db_preview` | 只读 | CREATE/ALTER DDL 与 Expand-Contract 预览 |
 | `wls_be_export_permissions` | 受控写 | 导出 kit 权限清单片段 |
 | `wls_be_config` | 只读/受控写 | doctor 只读配置并记录校验，显式 probe 探测；init/migrate/fix 写配置需预览、确认与有效归属授权 |
-| `wls_be_troubleshoot` | 只读 | 故障关键词导引或有界本地日志巡检；不返回日志正文 |
+| `wls_be_troubleshoot` | 记录回执 | 关键词导引只读。传入 `runId` 关联日志巡检（`logFile`）或写后回读（`readbackFile`）。每次仅指定一种，返回结论与差异位置，不返回报文或日志正文 |
 | `wls_be_task` | 记录回执 | task 记录任务计划；route/explain/status/list 只读；不直接修改业务代码 |
 | `wls_be_catalog` | 只读/受控写 | 当前模块目录 plan/apply/check/show、section/cursor 与 integration-audit；其他模块只复用快照 |
-| `wls_be_context` | 记录回执 | 当前模块与一跳快照的预算化文件选择及边界校验回执；不扫关联源码 |
+| `wls_be_context` | 记录回执 | 按当前模块及一跳快照核对边界。传入 `task=抽取业务文档` 和同一 `runId` 查看 Java 声明与 Mapper 语句的行号。业务含义另行核验 |
 | `wls_be_commit` | 只读 | 单条提交、Git range 与本地 Hook 接入检查 |
 | `wls_be_test` | 只读 | 行为契约测试场景与可执行 ServiceTest 生成 |
 
@@ -57,7 +57,9 @@
 
 ## 启动
 
-完成本地依赖安装后，`init/update` 只为显式选择的宿主和 MCP 设置生成入口；默认 compact 不复制规范正文。`--hosts`、`--mcp/--no-mcp` 以计划为准，不因存在某编辑器目录就扩散适配文件。Server 从环境变量读取项目根，也可用 `wl-skills-bd mcp` 启动。下例仅说明通用配置结构，优先使用安装计划生成的本机路径：
+完成本地依赖安装后，`init/update` 默认给所选客户端配置 MCP。未选择时使用 Codex。新增客户端随 `hosts` 一起接入，已有 `mcpHosts` 时只配置两者的交集。显式关闭的项目会保留原设置，运行 `update --mcp` 可预览恢复计划。确认时保留原参数并追加 `--plan-hash <planHash> --confirm`。重载客户端核对工具列表。
+
+服务从环境变量读取项目根，也可用 `wl-skills-bd mcp` 启动。下例仅说明通用配置结构，优先使用安装计划生成的本机路径。
 
 ```json
 {
@@ -81,7 +83,7 @@
 6. safe-fix 不支持 force，任何漂移都必须重新预览；
 7. safe-fix 写前备份、失败回滚，写后强制复扫并生成 FIX_BE 报告；
 8. permissions export 默认预览，apply 同样要求 confirmApply + 当前 planHash，并执行备份、原子写、哈希复验与失败回滚；
-9. config 的 init/migrate/fix 全部纳入当前文件哈希、重算计划、原子写与失败回滚；task 只记录本包计划，troubleshoot 只读；都不能作为业务写入旁路；
+9. config 的 init/migrate/fix 全部纳入当前文件哈希、重算计划、原子写与失败回滚；task 只记录本包计划，troubleshoot 只在日志检查提供 runId 或 WL_TASK_RUN_ID 时记录巡检结果；都不能作为业务写入旁路；
 10. catalog apply 同样要求当前 planHash、确认、写前重算、原子写和回滚；模块模式不得扫描其他模块源码；
 11. contract migrate 默认只返回确定性动作与 unresolved；apply 要求同一 planHash，保留备份并在未授权 unresolved 时零写入；
 12. `pre/prod/production` 的受控写默认阻断；显式授权只覆盖工程文件，不授权数据库、部署或外部系统写入。

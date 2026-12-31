@@ -26,7 +26,7 @@ function fixture(t) {
 
 test("native MCP plans selected hosts, binds local execution and keeps preview/hash guards", t => {
   const f = fixture(t), before = fs.readdirSync(f.root).sort();
-  const plan = installer.buildPlan(f.root, { hosts: "codex,cursor,claude", mcp: true });
+  const plan = installer.buildPlan(f.root, { hosts: "codex,cursor,claude" });
   assert.deepEqual(fs.readdirSync(f.root).sort(), before);
   assert.ok(plan.actions.some(item => item.rel === ".codex/config.toml"));
   assert.ok(!plan.actions.some(item => item.rel === ".vscode/mcp.json"));
@@ -102,6 +102,7 @@ test("manifest failure rolls back native config writes and previously present us
   try {
     const result = installer.applyPlan(plan, { confirm: true, planHash: plan.planHash });
     assert.equal(result.ok, false); assert.equal(result.rolledBack, true);
+    assert.ok(result.attempted.every(item => !Object.hasOwn(item, "content")));
   } finally { fs.renameSync = rename; }
   assert.equal(f.read(".cursor/mcp.json"), original); assert.equal(fs.existsSync(path.join(f.root, MANIFEST_NAME)), false);
 });
