@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "contractKind": "crud",
+  "dataPolicy": { "tenant": "company", "deletion": "soft" },
   "contractId": "mdm-feature-category",
   "profile": "jh4j3-openapi3",
   "rootPackage": "com.jhict.mdm",
@@ -25,7 +26,7 @@
   },
   "database": "oracle",
   "migration": {
-    "version": "20260718_120000",
+    "version": "20260718_120100",
     "rollbackStrategy": "应用保持向后兼容；失败时先回滚应用。若表尚无业务数据，经 DBA 确认后人工删除新表；已有数据时只允许 roll-forward。",
     "verificationSql": [
       "SELECT COUNT(1) FROM MDM_FEATURE_CATEGORY",

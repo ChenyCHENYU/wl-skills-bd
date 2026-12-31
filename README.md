@@ -13,6 +13,60 @@
   <a href="https://github.com/ChenyCHENYU/wl-skills-bd/blob/main/files/.github/java-quality/README.md"><img src="https://img.shields.io/badge/Java-8-886331.svg" alt="Java" /></a>
 </p>
 
+## Java 工程开发自查 · 0.47.1
+
+首次接入由技术负责人在 **Maven 工程根目录** 预览变更。建议固定 Node.js 22 或更高版本、JDK 8、Maven 及项目依赖锁文件。普通 `init` 只接入 BD 开发工具。启用 Java 检查需要单独确认 `java setup` 的计划。
+
+```sh
+npm install --prefix quality-tools --save-dev --save-exact @agile-team/wl-skills-bd@0.47.1
+node quality-tools/node_modules/@agile-team/wl-skills-bd/bin/wl-skills-bd.js java prepare
+node quality-tools/node_modules/@agile-team/wl-skills-bd/bin/wl-skills-bd.js java setup --hook --json
+```
+
+工具预检默认离线。首次准备依赖时，可在允许访问 Maven 仓库的环境单独执行 `java prepare --online`。核对父 POM、继承关系、IDEA 指引、三份规则以及钩子路径。确认使用同一计划时，将下方 HASH 换成预览给出的 planHash。
+
+```sh
+node quality-tools/node_modules/@agile-team/wl-skills-bd/bin/wl-skills-bd.js java setup --hook --plan-hash HASH --confirm
+```
+
+`--hook` 生成预提交脚本，保留 Git 的活动目录。首次克隆后按项目方案激活钩子，再运行以下检查。未启用的工程先阅读[工程接入步骤](docs/java-setup.md)。不选提交钩子时，预览、写入和诊断均去掉 `--hook`。
+
+```sh
+node quality-tools/node_modules/@agile-team/wl-skills-bd/bin/wl-skills-bd.js java doctor --hook
+node .github/java-quality/check.cjs
+node .github/java-quality/check.cjs --staged
+```
+
+| 使用时机 | 工程行为 | 如何判断 |
+| --- | --- | --- |
+| 生成预览 | 已接入工程先在临时目录格式化，再检查 Java 主代码和测试。检查结果及最终文件摘要随计划返回 | `javaCheck.status` 应为 `pass`。未接入时明确返回 `not-configured`。确认写入时重验 |
+| 模板单测 | 根据预览中的 `generatedTests` 在测试所属模块单独运行本次生成的测试 | 逐类查 Surefire 报告。仅运行默认单元测试作业可能遗漏 Service 和 Controller 测试 |
+| 日常编码 | 使用项目的 `check.cjs`，按子模块检查标准 Java 源目录。加 `--json` 可看规则、位置和文件摘要 | 阅读错误及建议，确认后主动修正。程序不修改工作区或 Git 暂存内容 |
+| 新成员入场 | `java doctor --hook` 核对活动路径、执行权限、受管脚本及本地 BD | 静态核对通过后，用同一个 Git 入口分别拦截违规样例、放行修复样例 |
+| 提交前 | `--staged` 只读 Git 暂存对象。未暂存的修复不会改变本次检查结果 | 用 `git config --get core.hooksPath` 和 `git hook run pre-commit` 验证活动入口。已有自定义钩子须保留，工具不改变 Git 配置 |
+| 合入前 | Gate 0.16.0 独立运行检查，核对模块、真实原件和候选合并内容 | 根据组织规则处理错误和提示。编译、SpotBugs、测试和覆盖率由对应作业验收 |
+
+自查按 Spotless 2.30.0、Checkstyle 9.3、PMD 7.17.0 执行，另跑 BD 的 B13、B15、B19、B25、B34 文件级规则。正式项目仍须执行完整 BD 评审。未发现源码、规则漂移或分析失败时检查无效。仅暂存检查无 Java 变更时显示跳过。
+
+提交时的终端输出包含修改位置、规则来源、处理建议和复查方式。需要向开发助手提供结构化信息时，可单独执行 `node quality-tools/node_modules/@agile-team/wl-skills-bd/bin/wl-skills-bd.js fix advise --staged --json`。该命令重新读取本次暂存内容，复用 Java 检查器，不产生第二份 Gate 报告。审批依据由 Gate 独立生成。
+
+显式执行 `fix plan` 和 `fix apply` 的源码白名单仍限符合前提的 B3、B5。整理格式前要审阅工作区改动。提交钩子不执行格式写入、自动暂存或调用 AI。
+
+详见[首次接入与 IDE 设置](docs/java-setup.md)、[自查规则与结果](docs/java-check.md)、[分页请求和模板验证](docs/java-generation.md)。
+
+## 生成前确认数据边界
+
+普通提交标题统一为 `type(scope): message`，整行最多 100 个字符，含前缀和空格。模块取自 `.wl-skills-bd/catalog.config.json` 的 `modules`，类型按 `commit.types` 配置。新工程设置 `commit.requireDetailSeparator: false` 和 `commit.maxHeaderLength: 100`，直接写明具体改动即可。已有工程未设置分隔规则或设为 `true` 时，保留 `功能点-具体内容` 两段式说明。修改登记表后同步核对 Gate 审批策略。
+
+在实体契约里分别确定公司隔离和删除方式。例如 `"dataPolicy": {"tenant":"none","deletion":"soft"}` 适用于没有公司隔离、需要保留记录的实体。两项分别选择，不能相互推断。
+
+| 选择 | 适用条件 | 生成和检查 |
+| --- | --- | --- |
+| `tenant=company` / `none` | 是否按公司划分读写范围 | 同步调整公司字段、参数和查询条件。无公司边界仍需业务授权 |
+| `deletion=soft` / `physical` | 需要留痕且能控制关联查询时选软删除。允许清除且引用已处理时才选物理删除 | 同步核对实体、迁移、Mapper 和服务层。物理删除仍检查主键、版本和适用的公司条件 |
+
+先预览生成计划，未选策略时核对待确认项。变更选择后重新生成并确认计划。已流转到其他系统的单据先处理撤销和下游回执，删除操作不能代替业务撤销。
+
 ## 解决什么问题
 
 | 场景 | 提供的能力 | 你能看到的结果 |
@@ -43,11 +97,29 @@ Codex、[Gemini CLI](https://geminicli.com/docs/cli/skills/)、ZCode、Copilot �
 
 ZCode 用户请使用 `--host zcode`，打开实际项目，在 Settings → Skills 刷新并核对启用；仍未出现时用新会话验证。ZCode 不会递归发现所有子项目，也不会合并子项目 AGENTS；不要为显示五包而复制同名入口。每包说明应把具体用途放在前 250 字符，超 1024 字符会被丢弃。显式选择和自然语言自动选择共用技能清单，自动选择还受元数据预算、当前 Agent 的工具开关与任务匹配影响。[官方技能说明](https://zcode.z.ai/en/docs/skill)
 
+## 纯 Java 仓库，无需在项目安装 npm 依赖
+
+保留原来的 Maven 或 Gradle 工程。只检查源码时从任意目录传入路径。需要和 AI 协作时再创建个人工作目录，放入接口说明、脱敏日志或待评审资料。 电脑需要 Node.js 22+。以下命令按 npm 的全局路径安装一次，后续可重复使用。
+
+```bash
+npm install -g @agile-team/wl-skills-bd
+wl-skills-bd workspace check /path/to/service/src
+wl-skills-bd workspace --hosts codex
+```
+
+打开命令返回的目录，在新会话发送 `$wl-skills-bd 审查 Mapper 更新行数和重复投影，只给出修复建议。`。独立检查按 BD 默认规则读取 Java 和 Mapper.xml 临时快照。不会启动应用、编译或加载工程的定制策略。需要项目级策略与持续跟踪时，按下方方式在目标仓库接入。
+
+默认目录为 `~/WL/wl-skills-bd`，可用 `--dir` 指定专用空目录。按实际编辑器选 `--hosts codex,gemini` 等。工作目录关联本机安装，工具移动后用 `workspace --refresh` 更新。命令行的 `workspace task "需求"` 只建立任务和提示下一步，`workspace status 任务号` 查回执。多个包协作可指定同一个专用目录和任务号。
+
+**选择 AI 工具**　接入或更新时可加 `--hosts workbuddy`、`--hosts trae`，或用 `--hosts generic` 只生成通用入口。切换只作用于本包。项目统一偏好保存在 `wlSkills.hosts`，单包差异保存在 `wlSkills.packages.bd`。没有 package.json 时读取 `.wl-skills/config.json`。 TRAE 需在项目中启用 MCP，WorkBuddy 和通用入口按提示手动添加服务。旧配置关闭 MCP 时，先用 `workspace sync --project <项目路径> --mcp` 预览，确认命令保留单包明确关闭的选择。
+
+已有工程可先用 `wl-skills-bd workspace sync --project <项目路径>` 预览已接入包的配置差异。确认后会执行可恢复包的本地 update，同步受管入口。仅对信任的工程和本地执行器使用确认参数。配置就绪后仍需在编辑器中实际调用验证。
+
 ## 后端怎么安装
 
-**Node.js 22+ 运行安装器、扫描器和 MCP，Java 8 / Maven 编译和验证业务代码。** 本包作为开发工具使用，不写入 POM。
+**Node.js 22+ 运行安装器、扫描器和 MCP，Java 8 / Maven 编译和验证业务代码。** 普通 init 不改 POM。Java 工程接入单独预览和确认。
 
-以下操作都在**实际后端仓库根目录**执行，聚合工作区不作为业务项目安装。
+以下操作都在**实际后端仓库根目录**执行，聚合工作区不作为业务项目安装。下文以根目录安装为例。已使用 `quality-tools` 的工程无需再次安装，改用 `node quality-tools/node_modules/@agile-team/wl-skills-bd/bin/wl-skills-bd.js` 替代下文的 `npx --no-install wl-skills-bd`。仅项目子目录安装时，按实际客户端复核 MCP 路径和运行时，未配置宿主可用 `init --no-mcp` 预览。
 
 ### 1. 预览接入计划
 
@@ -90,7 +162,7 @@ MCP 归属集中在清单 `managedMcp`，不再与普通文件重复登记。切
 
 从旧版本 `update --integration compact` 会提供新增、保留、移除及冲突预览，只移除 manifest 拥有且未修改的副本，用户修改与其他包贡献继续保留。旧 manifest 和运行记录向后读取；新的安装清单、运行记录、代码生成清单、备份、缓存和 DDL 台账统一写入 `.wl-skills/state/bd/`。项目 profile、契约、实际配置、凭据和业务文档保持原位，未擅自搬迁或删除。共享 `.wl-skills/state/.gitignore` 仅忽略各包的 runs、cache、backups；manifest 可提交，保留团队已有忽略行，clean 不删除该共享文件。
 
-POM 直接引用的 `.github/java-quality` 配置继续保留，支持 Maven 子模块；动态质量目录引用采取保守保留。安装器不自动迁移 POM；新项目质量门应按包内 Maven 模板显式接入并运行 `mvn verify -Pwl-quality`。
+POM 直接引用的 `.github/java-quality` 配置继续保留，支持 Maven 子模块；动态质量目录引用采取保守保留。新工程使用 `java setup` 接入。经批准采用完整严格模式时执行 `mvn verify -Pwl-quality`。
 
 ### 3. 看第一份结果
 

@@ -137,7 +137,8 @@ test("configuration persistence merges existing dependencies and rejects configu
   const metadata = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   assert.deepEqual(metadata.devDependencies, { existing: "1.0.0" });
   assert.equal(metadata.wlSkills.custom, "keep");
-  assert.deepEqual(metadata.wlSkills.hosts, ["codex", "zcode", "kilo"]);
+  assert.deepEqual(metadata.wlSkills.hosts, ["codex"]);
+  assert.deepEqual(metadata.wlSkills.packages.bd.hosts, ["codex", "zcode", "kilo"]);
   const plan = installer.buildPlan(root, { hosts: "claude" });
   put("package.json", JSON.stringify({ ...metadata, userChange: true }));
   const result = installer.applyPlan(plan, { confirm: true, planHash: plan.planHash });

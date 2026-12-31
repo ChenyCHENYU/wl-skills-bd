@@ -6,6 +6,7 @@
   <description>PMD 7.x 确定性质量门：缺陷、资源、复杂度、性能和坏味道。</description>
 
   <rule ref="category/java/errorprone.xml/CloseResource"/>
+  <rule ref="category/java/errorprone.xml/BrokenNullCheck"/>
   <rule ref="category/java/errorprone.xml/EmptyCatchBlock"/>
   <rule ref="category/java/errorprone.xml/OverrideBothEqualsAndHashcode"/>
   <rule ref="category/java/errorprone.xml/UseEqualsToCompareStrings"/>

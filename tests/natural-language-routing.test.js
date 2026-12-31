@@ -11,14 +11,20 @@ const bin = path.resolve(__dirname, "../bin/wl-skills-bd.js");
 
 const cases = [
   ["补充接口单元测试", "matched", ["unit-test-gen"]],
-  ["编写接口测试用例", "matched", ["unit-test-gen"]],
-  ["生成接口测试用例", "matched", ["unit-test-gen"]],
+  ["编写接口测试用例", "not-applicable", []],
+  ["生成接口测试用例", "not-applicable", []],
+  ["为订单接口生成只读回归用例，先别执行", "not-applicable", []],
+  ["Generate API regression tests", "not-applicable", []],
+  ["为订单接口生成 JUnit 测试用例", "matched", ["unit-test-gen"]],
+  ["仅审查 Mapper 更新行数，暂时不生成测试用例", "matched", ["convention-audit-be"], "inspect"],
+  ["排查后端幂等性，保存按钮点两次会重复扣库存，再验证测试覆盖", "matched", ["convention-audit-be"], "inspect"],
   ["为接口和方法编写单元测试", "matched", ["unit-test-gen"]],
   ["写单测", "matched", ["unit-test-gen"]],
   ["新增用户接口", "matched", ["service-codegen"]],
   ["不要编写接口测试用例，只检查后端代码", "matched", ["convention-audit-be"], "inspect"],
   ["旧需求写过“编写接口测试用例”，本次只新增接口", "matched", ["service-codegen"]],
-  ["只解释如何编写接口测试用例，不生成代码", "matched", ["unit-test-gen"], "explain"],
+  ["只解释如何编写接口测试用例，不生成代码", "not-applicable", [], "explain"],
+  ["只解释如何编写接口单元测试，不生成代码", "matched", ["unit-test-gen"], "explain"],
   ["先列一个补充接口单元测试的计划，不改代码", "matched", ["unit-test-gen"], "plan"],
   ["新增用户接口并补充单元测试", "ambiguous", []],
   ["新增用户接口和补充单元测试", "ambiguous", []],
@@ -47,6 +53,7 @@ for (const [task, status, skills, mode] of cases) test(`公开 CLI 与协议保�
       assert.equal(decision.status, status);
       assert.deepEqual(decision.selectedSkills, skills);
       assert.equal(decision.action.businessWritesAuthorized, false);
+      if (status === "not-applicable") assert.equal(decision.action.checksAllowed, false);
       if (mode) assert.equal(decision.action.mode, mode);
       if (["explain", "plan"].includes(mode)) assert.equal(decision.action.checksAllowed, false);
     }

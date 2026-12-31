@@ -2,7 +2,7 @@
 <!--
   {{Entity}}Mapper.xml — {{apiDesc}}的 SQL 映射
   namespace 必须与 Mapper.java 全限定名一致
-  规则：禁 SELECT 星号 / 禁 ${} 注入 / 软删除条件常驻（standards/06）
+  规则：禁 SELECT 星号 / 禁 ${} 注入 / 按契约选用隔离、删除条件（standards/06）
 -->
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="{{rootPackage}}.{{module}}.mapper.{{Entity}}Mapper">
@@ -13,8 +13,12 @@
         {{#columns}}
         t.{{COLUMN}}            AS {{field}},
         {{/columns}}
+{{#companyScoped}}
         t.{{companyIdColumn}}       AS companyId,
+{{/companyScoped}}
+{{#softDeletion}}
         t.{{softDeleteColumn}}        AS {{softDeleteJavaField}},
+{{/softDeletion}}
         t.{{revisionColumn}}         AS revision,
         t.{{createUserNoColumn}}   AS createUserNo,
         t.{{createDateTimeColumn}} AS createDateTime,
@@ -22,16 +26,24 @@
         t.{{updateDateTimeColumn}} AS updateDateTime
     </sql>
 
-    <!-- 分页查询：动态条件 + 软删除常驻 -->
+    <!-- 分页查询：按契约筛选 -->
     <select id="queryPage" resultType="{{rootPackage}}.api.vo.{{module}}.{{Entity}}PageVO">
         SELECT
         <include refid="BaseColumns"/>
         FROM {{table}} t
         <where>
+{{#softDeletion}}
             <!-- 软删除条件常驻：{{softDeleteComment}} -->
+{{/softDeletion}}
+{{#softDeletion}}
             AND t.{{softDeleteColumn}} = {{softDeleteActiveValue}}
+{{/softDeletion}}
+{{#companyScoped}}
             <!-- 租户值只能由 Service 从 AuthUtil 注入，禁止从请求 DTO 获取 -->
+{{/companyScoped}}
+{{#companyScoped}}
             AND t.{{companyIdColumn}} = #{companyId}
+{{/companyScoped}}
             <if test="param != null">
                 {{#queryConditions}}
                 <if test="param.{{field}} != null and param.{{field}} != ''">
@@ -49,36 +61,48 @@
         ORDER BY t.{{createDateTimeColumn}} DESC
     </select>
 
-    <!-- 按 ID + 租户查询详情（用于复杂详情联表场景的起点；默认 getById 由 Service.lambdaQuery 兜底） -->
+    <!-- 按 ID 查询详情 -->
     <select id="queryById" resultType="{{rootPackage}}.api.vo.{{module}}.{{Entity}}VO">
         SELECT
         <include refid="BaseColumns"/>
         FROM {{table}} t
-        WHERE t.{{softDeleteColumn}} = {{softDeleteActiveValue}}
+        WHERE t.{{idColumn}} = #{id}
+{{#companyScoped}}
           AND t.{{companyIdColumn}} = #{companyId}
-          AND t.{{idColumn}} = #{id}
+{{/companyScoped}}
+{{#softDeletion}}
+          AND t.{{softDeleteColumn}} = {{softDeleteActiveValue}}
+{{/softDeletion}}
     </select>
 
-    <!-- 写操作统一使用显式租户 SQL 加载实体，避免 Wrapper 条件遗漏且便于静态审计。 -->
+    <!-- 写操作统一使用显式 SQL 加载实体，避免 Wrapper 条件遗漏且便于静态审计。 -->
     <select id="selectActiveById" resultType="{{rootPackage}}.api.entity.{{module}}.{{Entity}}">
         SELECT
         <include refid="BaseColumns"/>
         FROM {{table}} t
         WHERE t.{{idColumn}} = #{id}
+{{#companyScoped}}
           AND t.{{companyIdColumn}} = #{companyId}
+{{/companyScoped}}
+{{#softDeletion}}
           AND t.{{softDeleteColumn}} = {{softDeleteActiveValue}}
+{{/softDeletion}}
     </select>
 
     <select id="selectActiveByIds" resultType="{{rootPackage}}.api.entity.{{module}}.{{Entity}}">
         SELECT
         <include refid="BaseColumns"/>
         FROM {{table}} t
-        WHERE t.{{companyIdColumn}} = #{companyId}
-          AND t.{{softDeleteColumn}} = {{softDeleteActiveValue}}
-          AND t.{{idColumn}} IN
+        WHERE t.{{idColumn}} IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
+{{#companyScoped}}
+          AND t.{{companyIdColumn}} = #{companyId}
+{{/companyScoped}}
+{{#softDeletion}}
+          AND t.{{softDeleteColumn}} = {{softDeleteActiveValue}}
+{{/softDeletion}}
     </select>
 
     <!-- 所有业务更新必须在同一条 SQL 中同时约束 ID、租户、有效标记和版本号。 -->
@@ -95,11 +119,16 @@
             {{revisionColumn}} = {{revisionColumn}} + 1
         </set>
         WHERE {{idColumn}} = #{entity.id}
+{{#companyScoped}}
           AND {{companyIdColumn}} = #{companyId}
+{{/companyScoped}}
+{{#softDeletion}}
           AND {{softDeleteColumn}} = {{softDeleteActiveValue}}
+{{/softDeletion}}
           AND {{revisionColumn}} = #{expectedRevision}
     </update>
 
+{{#softDeletion}}
     <!-- 当前 profile 软删除口径：{{softDeleteComment}}；禁止物理 DELETE。 -->
     <update id="softDeleteAtomic">
         UPDATE {{table}}
@@ -108,9 +137,23 @@
             {{updateDateTimeColumn}} = #{entity.updateDateTime},
             {{revisionColumn}} = {{revisionColumn}} + 1
         WHERE {{idColumn}} = #{entity.id}
+{{#companyScoped}}
           AND {{companyIdColumn}} = #{companyId}
+{{/companyScoped}}
           AND {{softDeleteColumn}} = {{softDeleteActiveValue}}
           AND {{revisionColumn}} = #{entity.revision}
     </update>
+{{/softDeletion}}
+{{^softDeletion}}
+    <!-- 仅适用于已确认可清除且无未处理引用的记录。 -->
+    <delete id="physicalDeleteAtomic">
+        DELETE FROM {{table}}
+        WHERE {{idColumn}} = #{entity.id}
+{{#companyScoped}}
+          AND {{companyIdColumn}} = #{companyId}
+{{/companyScoped}}
+          AND {{revisionColumn}} = #{entity.revision}
+    </delete>
+{{/softDeletion}}
 
 </mapper>

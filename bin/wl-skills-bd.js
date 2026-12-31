@@ -87,6 +87,8 @@ function printCodegenPlan(plan) {
   for (const item of plan.actions) {
     console.log(`${labels[item.action] || item.action}  ${item.rel}${item.reason ? ` (${item.reason})` : ""}`);
   }
+  if (plan.javaCheck) console.log("Java 预检 " + (plan.javaCheck.reason || plan.javaCheck.status + "，" + plan.javaCheck.files.length + " 个文件"));
+  if (plan.generatedTests?.length) console.log("写入后在测试所属模块单独执行 mvn -Dtest=" + plan.generatedTests.join(",") + " test，核对每个类的 Surefire 报告");
   for (const warning of plan.warnings || []) console.warn(`⚠ Profile 提示：${warning}`);
   if (plan.alterImpact) {
     const impact = plan.alterImpact;
@@ -504,6 +506,15 @@ function commandContract(args) {
 
 function commandFix(args) {
   const [subcommand = "plan", ...rest] = args;
+  if (has(rest, "--staged")) {
+    if (subcommand !== "advise") throw new Error("--staged 仅支持 fix advise，禁止自动改写暂存内容");
+    commandPositionals(rest, ["--target"], ["--json", "--staged"], 0);
+    const { stagedAdvice, printAdvice } = require("../lib/java-advice");
+    const result = stagedAdvice(require("../lib/java-check").checkJava(targetRoot(rest), { staged: true }));
+    if (has(rest, "--json")) printJson(result);
+    else printAdvice(result);
+    return result.ok ? 0 : result.status === "invalid" ? 2 : 1;
+  }
   if (subcommand === "advise") {
     const ruleValue = option(rest, "--rules");
     const result = require("../lib/repair").adviseRepairs(targetRoot(rest), {
@@ -1124,6 +1135,49 @@ function commandReview(args) {
   return 1;
 }
 
+function commandJava(args) {
+  const [mode, ...rest] = args;
+  const root = targetRoot(rest);
+  let result;
+  if (mode === "setup") {
+    commandPositionals(rest, ["--target", "--plan-hash"], ["--json", "--confirm", "--hook", "--allow-production-writes"], 0);
+    const setup = require("../lib/java-setup");
+    const plan = setup.buildJavaSetupPlan(root, { hook: has(rest, "--hook") });
+    result = has(rest, "--confirm") && plan.ok
+      ? setup.applyJavaSetupPlan(plan, { confirm: true, planHash: option(rest, "--plan-hash"), allowProductionWrites: has(rest, "--allow-production-writes") })
+      : setup.publicJavaSetupPlan(plan);
+  } else if (mode === "doctor") {
+    commandPositionals(rest, ["--target"], ["--json", "--hook"], 0);
+    result = require("../lib/java-doctor").javaDoctor(root, { hook: has(rest, "--hook") });
+  } else if (mode === "prepare" || mode === "check") {
+    commandPositionals(rest, ["--target"], ["--json", mode === "prepare" ? "--online" : "--staged"], 0);
+    result = require("../lib/java-check").checkJava(root, {
+      staged: has(rest, "--staged"), prepare: mode === "prepare", online: has(rest, "--online"),
+    });
+  } else throw new Error("java 支持 setup、doctor、prepare 和 check");
+  if (has(rest, "--json") || mode === "setup") printJson(result);
+  else if (result.scope === "staged") {
+    const { stagedAdvice, printAdvice } = require("../lib/java-advice");
+    printAdvice(stagedAdvice(result));
+  }
+  else if (mode === "doctor") {
+    console.log(`Java doctor · ${result.status} · BD ${result.version} · ${result.modules.length} 个模块`);
+    console.log(`pre-commit · ${result.hook.status} · ${result.hook.path || "未确认入口"}`);
+    for (const error of result.errors) console.error(error.message);
+    if (!result.hook.required && result.hook.hint) console.warn(result.hook.hint);
+    console.log("以上仅核对工程和本机配置。启用钩子后，用 git hook run pre-commit 分别验证错误与修复样例。");
+  }
+  else {
+    console.log(`Java ${result.scope} · ${result.status} · ${result.files?.length || 0} 个文件 · ${result.policyVersion}`);
+    if (result.reason) console.log(result.reason);
+    for (const group of result.groups || []) {
+      const hit = result.findings.find(i => i.family === group.family && i.file === group.file && i.line === group.line);
+      console.log(`${group.severity} ${group.file}:${group.line} [${group.sources.join(", ")}] ${hit.suggestion || hit.message}`);
+    }
+  }
+  return result.ok ? 0 : result.status === "invalid" ? 2 : 1;
+}
+
 function commandCommit(args) {
   const policy = require("../lib/commit-policy");
   const [subcommand = "validate", ...rest] = args;
@@ -1228,6 +1282,7 @@ permissions 示例：
   wl-skills-bd commit check --range origin/main..HEAD
 
 fix 示例：
+  wl-skills-bd fix advise --staged --json
   wl-skills-bd fix advise --module order --json
   wl-skills-bd fix plan src/main --rules B3,B5 --json
   wl-skills-bd fix apply src/main --rules B3,B5 --plan-hash <hash> --confirm
@@ -1664,13 +1719,14 @@ function commandVersion() {
 const commandHandlers = Object.fromEntries([
   commandInstall, commandClean, commandCheck, commandValidate, commandDoctor,
   commandCodegen, commandContract, commandDb, commandPermissions, commandCatalog,
-  commandContext, commandImpact, commandIntegration, commandReview, commandCommit,
+  commandContext, commandImpact, commandIntegration, commandReview, commandCommit, commandJava,
   commandFix, commandConfig, commandTroubleshoot, commandCapabilities, commandTask,
   commandStatus, commandTest, commandProtocol, commandMcp, help, commandVersion,
 ].map((handler) => [handler.name, handler]));
 const dispatcher = createCommandDispatcher(commandHandlers);
 
 function main(argv = process.argv.slice(2)) {
+  if (argv[0] === "workspace") return require("../lib/workspace-cli.cjs").main(argv.slice(1));
   const [command = "help", ...rawArgs] = argv;
   const descriptor = dispatcher.get(command);
   if (!descriptor) {

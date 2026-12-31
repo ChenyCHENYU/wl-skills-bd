@@ -73,11 +73,11 @@ metadata:
 标准 5 方法（模板已固化）：
 
 ```
-queryPage  → 从 PageDTO 构造 JhPage，再调用 mapper.queryPage(page, params, companyId)
-getById    → id + companyId 查询 + ServiceAssert 校验存在
-save       → BeanUtil.copyProperties + EntityUtil.setCreateProp + insert
-updateById → 租户归属查询 + revision + 字段白名单 + updateAtomic
-deleteById → 租户归属查询 + softDeleteAtomic
+queryPage  → 从 PageDTO 构造 JhPage，按隔离约定决定是否向 mapper.queryPage 传 companyId
+getById    → 按主键与授权范围查询 + ServiceAssert 校验存在
+save       → BeanUtil.copyProperties + 按契约选 setCreateProp 或 setCreatePropWithoutCo + insert
+updateById → 授权范围查询 + revision + 字段白名单 + updateAtomic
+deleteById → 授权范围查询 + 按契约选择 softDeleteAtomic 或 physicalDeleteAtomic
 ```
 
 ### 步骤 4：业务方法扩展（customOperations，v0.9 自动生成）
@@ -86,11 +86,11 @@ deleteById → 租户归属查询 + softDeleteAtomic
 
 - `kind=stateTransition`：四段式（校验存在→校验前置→构造 patch→updateAtomic）
 - `kind=command`：同 stateTransition 但可不声明 preconditions
-- `kind=batch`：RequestDTO 接收 ids；去重/上限→一次性租户查询→全量前置校验→逐条原子写，任一失败整批回滚；成功返回 `{successCount, failureCount: 0, failures: []}`
+- `kind=batch`：RequestDTO 接收 ids；去重/上限→一次性按授权范围查询→全量前置校验→逐条原子写，任一失败整批回滚；成功返回 `{successCount, failureCount: 0, failures: []}`
 
 批量合并/统合存在跨记录规则时必须声明 `batchPolicy`：生成器只加载和校验请求 ids 对应记录（`selectionScope=selected-only`），再校验 `minItems`、`sameFields` 和 `distinct(field,count)`。禁止扩展查询同组未选记录后参与一致性判断。
 
-契约声明 `businessKeys[]` 时，生成器在新增/修改中统一执行 exact/trim 归一化、当前租户+有效数据重复检查，并在更新时排除自身 ID。提示必须直接写业务对象（如“料号已存在，请勿重复添加”），禁止“业务唯一键/constraint/duplicate key”。`databaseConstraintRef` 必须指向已评审的数据库并发唯一性与软删重建方案；Service 校验不能替代数据库竞态保护。
+契约声明 `businessKeys[]` 时，生成器在新增/修改中统一执行 exact/trim 归一化、授权范围内有效数据重复检查，并在更新时排除自身 ID。提示必须直接写业务对象（如“料号已存在，请勿重复添加”），禁止“业务唯一键/constraint/duplicate key”。`databaseConstraintRef` 必须指向已评审的数据库并发唯一性与软删重建方案；Service 校验不能替代数据库竞态保护。
 
 preconditions 支持六种操作符：equals/notEquals/in/notIn/isNull/notNull。patch 支持类型安全常量或 `fromRequest`。每个 requestField 必须被明确消费，且由独立 RequestDTO 执行 Bean Validation。
 
@@ -134,7 +134,7 @@ xxx-service/.../{module}/service/{Entity}Service.java     ← extends JhServiceI
 - 需原子性的本地写使用 `@Transactional(rollbackFor = Exception.class)`（B5 查）；外部调用不跨在尚未结束的本地事务中，`NOT_SUPPORTED` 只挂起外层，不等于提交
 - 业务校验用 `ServiceAssert`，**禁止** `throw new RuntimeException`（B8 查）
 - 审计字段用 `EntityUtil.setCreateProp` / `setUpdateProp`
-- 更新/软删只走 `updateAtomic/softDeleteAtomic`；SQL 必须限定 ID、COMPANY_ID、profile 有效标记、REVISION 并检查影响行数
+- 执行者先确认 `dataPolicy`。更新与删除按主键、版本和适用的公司、有效条件执行原子 SQL，检查影响行数。跨模块先核实撤销条件和回执。
 - 跨 Service 调用：注入其他 Service（@RequiredArgsConstructor），**禁止**直接注入其他 Mapper
 - 复用已有取号、稳定 ID、哈希与集成适配；对方路由/站点等业务规则由其服务裁决，未经明确委托不在调用前重复拦截
 - 必经集成不能被隐蔽开关静默跳过，不能注释远端调用后固定返回成功；实质修改时同步职责与副作用注释
@@ -145,10 +145,10 @@ xxx-service/.../{module}/service/{Entity}Service.java     ← extends JhServiceI
 
 | 场景 | 处理 |
 |------|------|
-| 批量新增 | `saveBatch(list)`（JhServiceImpl 内置），循环内先 `EntityUtil.setCreateProp` |
+| 批量新增 | `saveBatch(list)`（JhServiceImpl 内置），按隔离要求填入审计字段 |
 | 树形查询 | lambdaQuery 查全量 + 内存 `TreeBaseUtil.treeSetList(list, "0")` 构树 |
 | 联表查询详情 | getById 中关联查子表（如分类→字段列表），组装到 VO |
-| 软删除 | `softDeleteAtomic(entity, companyId)`；有效/删除值由当前 profile 生成，默认 1/0 |
+| 软删除 | `softDeleteAtomic` 按适用的隔离条件执行，有效值与删除值取自当前 profile |
 | 乐观锁 | REVISION 由显式 SQL `REVISION = REVISION + 1` 原子维护，不依赖拦截器是否注册 |
 | 状态机 | 四段式，每个状态迁移单独方法（submitForReview/approve/offline）|
 

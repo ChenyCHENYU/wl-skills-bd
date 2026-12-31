@@ -144,6 +144,38 @@ test("HTTP evidence consumes the package's real company manifest with isolated P
   expectIssue(input, "UNSUPPORTED_CONTRACT_OR_ROUTE", "unverified");
 });
 
+test("POST pagination defaults cover only omitted optional fields, never null or expected wire values", () => {
+  const input = company();
+  for (const body of [{}, { current: 1 }, { size: 10 }, { size: 200 }]) {
+    input.request.body = body;
+    assert.ok(validate(input).ok);
+  }
+  for (const body of [undefined, null, [], new Map(), { current: null }, { size: null },
+    { current: 0 }, { size: 0 }, { current: -1 }, { size: 201 }]) {
+    input.request.body = body;
+    expectIssue(input, "REQUEST_PAGE");
+  }
+  input.request.body = {};
+  input.response.body.data.current = 2;
+  expectIssue(input, "PAGE_MISMATCH");
+  input.response.body.data.current = 1;
+  input.expected = { params: { current: 1 } };
+  expectIssue(input, "EXPECTED_PARAM");
+  delete input.expected;
+  const size = input.contract.models.pageRequest.find(field => field.name === "size");
+  size.required = true;
+  expectIssue(input, "REQUEST_PAGE");
+  size.required = false;
+  size.default = 25;
+  expectIssue(input, "REQUEST_PAGE");
+  input.contract.transport.pagination.defaultSize = 25;
+  input.response.body.data.size = 25;
+  assert.ok(validate(input).ok);
+  input.response.body.data.records = Array.from({ length: 26 }, () => ({ id: "private-id" }));
+  input.response.body.data.total = 26;
+  expectIssue(input, "PAGE_BOUNDS");
+});
+
 test("HTTP expectations compare the submitted page independently of a matching request and response", () => {
   const input = robot();
   input.expected = { params: { page: 2, pageSize: 10, keyword: "组别 + 甲", status: 1 }, rowKey: "id" };

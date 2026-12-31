@@ -10,8 +10,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.{{detailHttpAnnotation}};
 
-import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,18 +48,11 @@ class {{Entity}}ControllerTest {
     }
 
     @Test
-    void shouldDeclarePermissionAndRouteForDetail() throws Exception {
+    void shouldDeclarePermissionAndRouteForDetail() throws NoSuchMethodException {
         Method method = {{Entity}}Controller.class.getDeclaredMethod("getById", String.class);
         PreAuthorize permission = method.getAnnotation(PreAuthorize.class);
         assertEquals("@pms.hasPermission('{{detailPermission}}')", permission.value());
-        Annotation route = null;
-        for (Annotation annotation : method.getDeclaredAnnotations()) {
-            if ("{{detailHttpAnnotation}}".equals(annotation.annotationType().getSimpleName())) {
-                route = annotation;
-            }
-        }
-        assertEquals("{{detailHttpAnnotation}}", route.annotationType().getSimpleName());
-        String[] paths = (String[]) route.annotationType().getMethod("value").invoke(route);
-        assertEquals("{{detailOperationPath}}", paths[0]);
+        {{detailHttpAnnotation}} route = method.getAnnotation({{detailHttpAnnotation}}.class);
+        assertEquals("{{detailOperationPath}}", route.value()[0]);
     }
 }

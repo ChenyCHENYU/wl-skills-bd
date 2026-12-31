@@ -50,7 +50,7 @@ CLI 与 MCP 只能适配同一个 `lib/` 核心，禁止复制业务逻辑形成
 | `lib/collaboration.js` | manifest 渲染，前端/OpenAPI/权限差异 | 修改前端或权限平台 |
 | `lib/be-rule-plan.js` / `scan-context.js` / `be-rules.js` | B1~B34 前置执行计划、最小文件发现、共享内容缓存、端点与问题证据 | 先跑全量再过滤或自动修复 |
 | `lib/source-index.js` | 契约/迁移显式根的统一事实索引、内存/持久化缓存与指纹失效 | 扫描整个项目、信任损坏缓存或猜测业务表 |
-| `lib/db-drift.js` | 快照双向漂移、缺表/缺列、精确列审批回执、事务化幂等账本 | 连接数据库或执行 DDL |
+| `lib/db-snapshot.js` / `lib/db-drift.js` | 快照双向漂移、缺表/缺列、精确列审批回执、事务化幂等账本 | 连接数据库或执行 DDL |
 | `lib/safe-fix.js` | B3/B5 条件安全修复、备份、恢复、复扫 | 业务语义重构 |
 | `lib/quality-gate.js` / `lib/review.js` | Git 变更、历史基线、有期限豁免、规则覆盖、项目检查与 JaCoCo 全量/变更行覆盖率的统一决策 | 用 partial 冒充 full，或把未配置能力算作通过/失败 |
 | `lib/integration-adapter.js` | 读取项目声明的平台依赖/API/配置/测试/运行证据，计算适配成熟度；只从项目 recipe 新建实现文件 | 内置 MQ SDK、覆盖平台封装、连接 Broker 或宣称生成文件已经可运行 |
@@ -62,7 +62,7 @@ CLI 与 MCP 只能适配同一个 `lib/` 核心，禁止复制业务逻辑形成
 | `lib/permission-export.js` | 权限导出计划/回滚 | 发布权限到平台 |
 | `lib/task-router.js` | 只读识别任务并选择 Skill、Standards、规则子集与统一安全写链 | 直接修改源码或绕过 codegen/safe-fix/config |
 | `lib/pipeline.js` | DAG 校验、pipelineHash、节点状态、只读重试/超时与写节点确认 | 自动扩大写权限或重试有副作用操作 |
-| `lib/workspace.js` / `lib/project-catalog.js` / `lib/context-planner.js` | 模块根发现、契约候选过滤、源码 API 观测、当前模块目录、全局去重、一跳快照和文件/字节/token 预算 | 隐式全仓扫描、合成镜像 CRUD 或读取关联模块源码目录 |
+| `lib/workspace.js` / `lib/catalog-config.js` / `lib/project-catalog.js` / `lib/context-planner.js` | 模块根发现、契约候选过滤、源码 API 观测、当前模块目录、全局去重、一跳快照和文件/字节/token 预算 | 隐式全仓扫描、合成镜像 CRUD 或读取关联模块源码目录 |
 | `lib/impact-analysis.js` | 指定模块字段的存储/Java 边界、所有权、迁移链与精确引用证据 | 数据库写入、业务语义猜测或隐式全仓扫描 |
 | `lib/integration-contract.js` | 逻辑 ID 与投递闭环校验、稳定 ID/PayloadHash 重复实现审计 | 自动选择业务算法或改写业务工具 |
 | `lib/commit-policy.js` | type/scope/subject 与 Git range 校验、Hook 接入诊断 | 分支策略、自动提交或仓库保护配置 |

@@ -28,7 +28,7 @@
 
 按实际调用选择 `delivery.mode=direct` 或 `outbox`，用 `decisionRef` 指向设计依据，并用 `completion` 区分远端确认和可见的待处理状态。需要 outbox 时，在 `delivery.outbox` 声明 `driverRef`、`recoveryRef` 和 `maxLagSeconds`。对应场景须覆盖提交后退出、认领后退出、没有新请求时的积压清理，以及远端已受理但本地完成回写报错或更新零行。回写失败时保留可核验状态，按已确认的幂等和恢复协议处理。
 
-必经链路可声明 `activation.mode=always-on`。受控暂停或灰度使用 `controlled`，填写 `defaultEnabled`、`disabledOutcome`、`decisionRef` 并验证 `disabled-visible` 场景。默认关闭必须有可见的暂停结果。已有回退路径时实际验证关闭分支的业务效果，静默成功会被行为校验拒绝。
+新增跨系统调用采用 `activation.mode=always-on`，不生成调用开关。既有链路声明 `controlled` 时，核对 `defaultEnabled`、`disabledOutcome`、`decisionRef` 并验证 `disabled-visible` 场景。默认关闭必须有可见的暂停结果。已有回退路径时实际验证关闭分支的业务效果，静默成功会被行为校验拒绝。
 
 每个 `guards` 条目用 `owner`、`enforcedBy`、`purpose`、`onMissing` 和 `sourceRef` 声明条件。调用方受托执行会阻断业务的提供方条件时，补 `delegationRef`。身份、格式等必填校验与允许后补的主档分别声明，补充信息缺失不能拒绝协议允许的原始事实。已有接口、职责归属与复用原则见 [韧性规范](../standards/22-resilience.md)。
 

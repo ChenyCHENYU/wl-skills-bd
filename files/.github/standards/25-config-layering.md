@@ -1,6 +1,6 @@
 # 25 · 配置分层与多环境管理（✅ 已落地）
 
-> 一个业务项目从内网→华新→下一个客户，每次迁移最痛的是改配置。本规范把"配置"固化为三层分层模型 + 单一事实源，让任何业务项目套用同一套模式：一处声明、全工程应用、一键体检、一键迁移。
+> 一个业务项目从内网→客户 A→下一个客户，每次迁移最痛的是改配置。本规范把"配置"固化为三层分层模型 + 单一事实源，让任何业务项目套用同一套模式：一处声明、全工程应用、一键体检、一键迁移。
 >
 > 强制度：🔴 必遵。`wl-skills-bd config doctor/init/migrate/fix` + `troubleshoot` 闭环。
 >
@@ -68,7 +68,7 @@ spring:
   cloud:
     nacos:
       config:
-        server-addr: 172.17.8.57:8848                 # 跨客户不一致
+        server-addr: nacos.example.invalid:8848                 # 跨客户不一致
 ```
 
 ### 1.3 L2 环境变量清单（5 套）
@@ -105,18 +105,18 @@ spring:
 
 ## 2. 环境差异矩阵（单一事实源）
 
-每个业务项目在代码库维护一份 `.wl-skills-bd/env-matrix.yml`，记录所有客户×所有环境的差异：
+每个业务项目在代码库维护一份 `.wl-skills-bd/env-matrix.yml`，按客户和环境记录差异。以下示例中的 `.invalid` 地址为占位值，接入时由项目负责人提供真实地址。
 
 ```yaml
 schemaVersion: 1
 project: wl-mdm
 module: mdm
-current: huaxin                      # 当前激活客户
+current: customer_a                      # 当前激活客户
 
 customers:
   internal:                          # 内网
     nacos:
-      host: "172.17.8.57:8848"
+      host: "nacos.example.invalid:8848"
       username: "nacos"
       namespaces: { dev: dev, sit: sit, uat: uat, pre: pre, prod: prod }
     datasource:
@@ -128,7 +128,7 @@ customers:
       dev: { host: "r-dev.internal", port: 6379 }
       prod: { host: "r-prod.internal", port: 6379 }
     k8s:
-      registry: "harbor.internal/hx-digital"
+      registry: "harbor.internal/example"
       namespace: "micro-services"
       port: 9101
     secrets:                          # 占位，实际值在 K8s Secret / .env，不进 git
@@ -136,7 +136,7 @@ customers:
       db_password: "K8s Secret: db-secret/password"
       redis_password: "K8s Secret: redis-secret/password"
 
-  huaxin:                             # 华新（当前）
+  customer_a:                             # 客户 A（当前）
     nacos:
       host: "nacos.basic-services"    # K8s 服务名
       username: "nacos"
@@ -150,7 +150,7 @@ customers:
       dev: { host: "redis.basic-services", port: 6379 }
       prod: { host: "redis.basic-services", port: 6379 }
     k8s:
-      registry: "harbor.walsin.com.cn/hx-digital"
+      registry: "harbor.example.invalid/example"
       namespace: "micro-services"
       port: 9101
     secrets:
@@ -166,7 +166,7 @@ customers:
 
 ---
 
-## 3. 迁移工作流（内网 → 华新 → 下一个）
+## 3. 迁移工作流（内网 → 客户 A → 下一个）
 
 ```bash
 # 1. 声明新客户（编辑 env-matrix.yml 加 newCustomer 段）
@@ -298,7 +298,7 @@ spring:
 # .env.dev（L2，不进 git，.gitignore 排除）
 PROFILES_ACTIVE=dev
 DB_CLUSTER=pt
-NACOS_HOST=172.17.8.57:8848
+NACOS_HOST=nacos.example.invalid:8848
 NACOS_CONFIG_NAMESPACE=dev
 NACOS_USERNAME=nacos
 NACOS_PASSWORD=***

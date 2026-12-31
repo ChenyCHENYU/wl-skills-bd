@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "contractKind": "crud",
+  "dataPolicy": { "tenant": "company", "deletion": "soft" },
   "contractId": "sale-order-master-alter",
   "profile": "jh4j3-openapi3",
   "rootPackage": "com.jhict.sale",
@@ -26,7 +27,7 @@
   },
   "database": "oracle",
   "migration": {
-    "version": "20260718_120000",
+    "version": "20260718_120200",
     "rollbackStrategy": "应用保持向后兼容；失败时先回滚应用。已有数据时只允许 roll-forward；drop 列前必须备份。",
     "verificationSql": [
       "SELECT COUNT(1) FROM SALE_ORDER_MASTER"

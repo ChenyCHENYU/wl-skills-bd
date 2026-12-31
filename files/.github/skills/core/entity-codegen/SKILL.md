@@ -41,7 +41,7 @@ wl-skills-bd codegen plan wl-contract.json --json
 
 | 产物 | 输入/输出 | 治理字段 |
 |---|---|---|
-| Entity | 持久化 | 继承 CoreEntity 六字段，显式 `deleteFlag/revision` |
+| Entity | 持久化 | 继承 CoreEntity，显式 `revision`。按契约选用 `companyId` 与 `deleteFlag` |
 | CreateDTO | 新增请求 | 禁止 id/companyId/deleteFlag/revision/审计字段 |
 | UpdateDTO | 修改请求 | 强制 id/revision；业务字段采用 Patch 语义 |
 | PageDTO | 查询请求 | 只含 `queryMode != none` 的字段，全部可选 |
@@ -59,7 +59,8 @@ VO/PageVO 不继承 Entity，避免租户、软删和内部审计字段意外出
 - Oracle/MySQL DB 类型由契约保存并经方言校验，不从 Java 类型静默猜精度；
 - `List<String>/List<Long>` 只用于 API 模型，不得直接映射单一普通列；
 - Java 8 使用 `javax.validation` 和当前 Profile 声明的 OpenAPI 3 注解。
-- `@TableField/@TableLogic` 的列名、有效值和删除值必须由当前 profile 渲染；项目覆盖不得只改 DDL。
+- 按 `dataPolicy` 分别确认公司隔离和删除方式。无公司边界时排除基类的 companyId 持久化。
+- 选用软删除时，`@TableField/@TableLogic` 的列名、有效值和删除值必须由当前 profile 渲染；项目覆盖不得只改 DDL。
 - 项目差异只写 `.wl-skills-bd/profile.local.json`；禁止编辑受管 `profiles/*.json`，否则 installer 会正确报告漂移。
 - 字段长度调整必须同步 `constraints/maxLength`、DB 类型、Create/Update DTO、协作契约与业务文档；扩大数据库列但保留旧 `@Size`，或只放开 DTO 但数据库仍窄，均应阻断。查询 DTO 仍只采用显式 `queryConstraints`，不得机械继承写入长度。
 

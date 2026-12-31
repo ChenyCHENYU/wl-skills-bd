@@ -23,7 +23,7 @@
       "properties": {
         "types": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,15}$" } },
         "requireDetailSeparator": { "type": "boolean", "default": true },
-        "maxHeaderLength": { "type": "integer", "minimum": 40, "maximum": 200, "default": 100 }
+        "maxHeaderLength": { "type": "integer", "minimum": 40, "maximum": 100, "default": 100 }
       }
     },
     "modules": {

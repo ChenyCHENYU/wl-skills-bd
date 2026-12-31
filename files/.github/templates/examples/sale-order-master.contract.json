@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "contractKind": "crud",
+  "dataPolicy": { "tenant": "company", "deletion": "soft" },
   "contractId": "sale-order-master",
   "profile": "jh4j3-openapi3",
   "rootPackage": "com.jhict.sale",

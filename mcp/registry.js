@@ -413,7 +413,7 @@ const commitTool = {
   write: "readonly",
   sideEffects: "无写入；校验提交消息、git range 和钩子接入",
   name: "wls_be_commit",
-  description: "按 catalog 配置校验 type(scope): 功能点-具体内容。validate 校验单条消息，check 校验 Git range，doctor 检查版本受控 Hook 接入。只读。",
+  description: "按 catalog 配置校验 type(scope): message，说明格式由 commit.requireDetailSeparator 决定。validate 校验单条消息，check 校验 Git range，doctor 检查版本受控 Hook 接入。只读。",
   inputSchema: {
     type: "object",
     required: ["mode"],

@@ -70,7 +70,7 @@ Service 与 ServiceTest 的 `<wl-custom>` 区用于补全 export、relation 和�
 模板里固化的非团队规范部分，遵循：
 - Oracle 字段用 `VARCHAR2(N CHAR)` —— CHAR 语义防多字节截断（Oracle 官方）
 - Lombok `@Getter/@Setter/@Accessors(chain=true)` —— 链式调用（Lombok 官方）
-- MyBatis-Plus `@Version` / `@TableLogic` 作为实体语义；业务写 SQL 另外显式同时约束租户、有效标记和 revision，不单独依赖插件
+- 按 `dataPolicy` 分别确定公司隔离与删除方式。业务写 SQL 显式校验主键、revision 及适用条件，不单独依赖插件
 - `@Transactional(rollbackFor = Exception.class)` —— 显式回滚 checked 异常（Spring 官方）
 - 构造注入 `@RequiredArgsConstructor` —— Spring 4.3+ 推荐
 

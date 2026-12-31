@@ -17,7 +17,7 @@
     { "id": "B14", "source": ["20"], "scope": "java", "severity": "error", "executor": "be-rules", "fix": "manual", "title": "自实现分布式锁（setnx/setIfAbsent 非原子续期），必须用 Redisson RLock；扩展检测长 TTL（>10min）缺 watchdog 续期" },
     { "id": "B15", "source": ["20"], "scope": "java", "severity": "error", "executor": "be-rules", "fix": "manual", "title": "禁用 Redis 命令（KEYS */FLUSHDB/FLUSHALL）" },
     { "id": "B16", "source": ["20"], "scope": "java", "severity": "warn", "executor": "be-rules", "fix": "suggested", "title": "显式使用 JdkSerializationRedisSerializer" },
-    { "id": "B17", "source": ["21"], "scope": "java-mybatis-xml", "severity": "error", "executor": "be-rules", "fix": "manual", "title": "物理删除/TRUNCATE/DROP/deleteBatchIds（业务代码禁止，须走独立运维契约）" },
+    { "id": "B17", "source": ["21"], "scope": "java", "severity": "error", "executor": "be-rules", "fix": "manual", "title": "未匹配实体契约的物理删除、TRUNCATE、DROP 或通用批量删除" },
     { "id": "B18", "source": ["06", "21"], "scope": "java-mybatis-xml", "severity": "error", "executor": "be-rules", "fix": "manual", "title": "SQL 写入条件、Wrapper 原子更新与 Mapper 更新行数核对" },
     { "id": "B19", "source": ["21"], "scope": "java", "severity": "warn", "executor": "be-rules", "fix": "suggested", "title": "saveBatch 显式批量大小超过 1000" },
     { "id": "B20", "source": ["10", "22"], "scope": "java", "severity": "error", "executor": "be-rules", "fix": "manual", "title": "@Transactional 方法内调 MQ/HTTP（事务回滚消息已发/长事务锁占用）" },

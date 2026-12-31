@@ -2,7 +2,9 @@ package {{rootPackage}}.{{module}}.service;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.bean.copier.CopyOptions;
+{{#companyScoped}}
 import com.jhict.common.auth.util.AuthUtil;
+{{/companyScoped}}
 import com.jhict.common.auth.util.EntityUtil;
 import com.jhict.common.core.util.ServiceAssert;
 import com.jhict.common.data.mybatis.entity.JhPage;
@@ -31,7 +33,7 @@ import java.util.Objects;
 
 /**
  * {{apiDesc}}({{Entity}})表服务实现。
- * <p>业务模块：{{module}}；只编排本实体的租户内查询与写入，权限由 Controller 校验。
+ * <p>业务模块：{{module}}；按实体契约编排查询与写入，权限由 Controller 校验。
  * <p>继承 JhServiceImpl 获 baseMapper / lambdaQuery / saveBatch 等能力。
  * <p>构造注入（@RequiredArgsConstructor），不写 @Autowired。
  *
@@ -48,15 +50,15 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
 
     /**
      * 分页查询{{apiDesc}}。
-     * <p>固定使用登录租户，只读查询；空结果返回空分页，不修改业务状态。
+     * <p>只读查询；空结果返回空分页，不修改业务状态。
      *
      * @param page 分页参数（current/size）
-     * @param params 查询条件（全可选）
+     * @param params 按查询契约校验的筛选条件
      * @return 分页结果列表
      */
     public JhPage<{{Entity}}PageVO> query{{Entity}}Page(
             JhPage<{{Entity}}PageVO> page, {{Entity}}PageDTO params) {
-        return baseMapper.queryPage(page, params, AuthUtil.getLoginCompanyId());
+        return baseMapper.queryPage(page, params{{#companyScoped}}, AuthUtil.getLoginCompanyId(){{/companyScoped}});
     }
 
     /**
@@ -67,7 +69,7 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
      * @throws ServiceException 当 id 对应记录不存在
      */
     public {{Entity}}VO getById(String id) {
-        {{Entity}} entity = baseMapper.selectActiveById(id, AuthUtil.getLoginCompanyId());
+        {{Entity}} entity = baseMapper.selectActiveById(id{{#companyScoped}}, AuthUtil.getLoginCompanyId(){{/companyScoped}});
         ServiceAssert.isNotNull(entity, "{{apiDesc}}不存在");
         {{Entity}}VO vo = new {{Entity}}VO();
         BeanUtil.copyProperties(entity, vo);
@@ -76,7 +78,7 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
 
     /**
      * 新增{{apiDesc}}。
-     * <p>自动填充审计字段（id/createUserNo/createDateTime/companyId）。
+     * <p>自动填充审计字段（id/createUserNo/createDateTime）。
      * <p>单次调用在本地事务内插入一条记录；请求不携带租户与审计字段。
      * <p>未声明请求级幂等键或外部通知；业务去重只按契约配置生成，不能代替请求幂等。
      *
@@ -96,16 +98,27 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
 {{#createBusinessKeys}}
         // 业务去重来源：{{source}}；数据库并发约束：{{databaseConstraintRef}}
         long duplicateCount{{Name}} = lambdaQuery()
+{{#companyScoped}}
                 .eq({{Entity}}::getCompanyId, AuthUtil.getLoginCompanyId())
+{{/companyScoped}}
+{{#softDeletion}}
                 .eq({{Entity}}::get{{softDeleteJavaFieldUpper}}, {{softDeleteActiveValue}})
+{{/softDeletion}}
 {{#fields}}
                 .eq({{Entity}}::get{{Field}}, entity.get{{Field}}())
 {{/fields}}
                 .count();
         ServiceAssert.isTrue(duplicateCount{{Name}} == 0, "{{message}}");
 {{/createBusinessKeys}}
+{{#companyScoped}}
         EntityUtil.setCreateProp(entity);
+{{/companyScoped}}
+{{^companyScoped}}
+        EntityUtil.setCreatePropWithoutCo(entity);
+{{/companyScoped}}
+{{#softDeletion}}
         entity.set{{softDeleteJavaFieldUpper}}({{softDeleteActiveValue}});
+{{/softDeletion}}
         entity.setRevision(0);
         int inserted = baseMapper.insert(entity);
         ServiceAssert.isTrue(inserted == 1, "新增{{apiDesc}}失败");
@@ -115,7 +128,7 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
     /**
      * 修改{{apiDesc}}。
      * <p>自动填充更新审计字段（updateUserNo/updateDateTime）。
-     * <p>在登录租户内读取有效记录；以客户端 revision 原子更新，本地事务失败整体回滚。
+     * <p>在授权范围内读取有效记录；以客户端 revision 原子更新，本地事务失败整体回滚。
      * <p>空字段保持原值；不允许覆盖租户、创建审计与软删除标记。
      *
      * @param dto 修改参数（必须含 id 和编辑时的 revision）
@@ -127,7 +140,7 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
         final Integer expectedRevision = dto.getRevision();
         ServiceAssert.isTrue(Objects.nonNull(expectedRevision), "版本号不能为空");
         {{Entity}} entity =
-                baseMapper.selectActiveById(dto.getId(), AuthUtil.getLoginCompanyId());
+                baseMapper.selectActiveById(dto.getId(){{#companyScoped}}, AuthUtil.getLoginCompanyId(){{/companyScoped}});
         ServiceAssert.isNotNull(entity, "{{apiDesc}}不存在");
         ServiceAssert.isTrue(
                 Objects.equals(expectedRevision, entity.getRevision()), "数据已更新，请重新查询后核对");
@@ -138,8 +151,12 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
                         .setIgnoreNullValue(true)
                         .setIgnoreProperties(
                                 "id",
+{{#companyScoped}}
                                 "companyId",
+{{/companyScoped}}
+{{#softDeletion}}
                                 "{{softDeleteJavaField}}",
+{{/softDeletion}}
                                 "revision",
                                 "createUserNo",
                                 "createDateTime"));
@@ -149,8 +166,12 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
 {{#updateBusinessKeys}}
         // 业务去重来源：{{source}}；数据库并发约束：{{databaseConstraintRef}}
         long duplicateCount{{Name}} = lambdaQuery()
+{{#companyScoped}}
                 .eq({{Entity}}::getCompanyId, AuthUtil.getLoginCompanyId())
+{{/companyScoped}}
+{{#softDeletion}}
                 .eq({{Entity}}::get{{softDeleteJavaFieldUpper}}, {{softDeleteActiveValue}})
+{{/softDeletion}}
                 .ne({{Entity}}::getId, dto.getId())
 {{#fields}}
                 .eq({{Entity}}::get{{Field}}, entity.get{{Field}}())
@@ -160,31 +181,41 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
 {{/updateBusinessKeys}}
         EntityUtil.setUpdateProp(entity);
         int updated =
-                baseMapper.updateAtomic(entity, AuthUtil.getLoginCompanyId(), expectedRevision);
+                baseMapper.updateAtomic(entity{{#companyScoped}}, AuthUtil.getLoginCompanyId(){{/companyScoped}}, expectedRevision);
         ServiceAssert.isTrue(updated == 1, "修改失败，数据可能已被其他用户更新");
     }
 
     /**
-     * 删除{{apiDesc}}（软删除）。
+     * 删除{{apiDesc}}。
+{{#softDeletion}}
      * <p>当前 profile：{{softDeleteColumn}} = {{softDeleteDeletedValue}} 表示已删除（{{softDeleteActiveValue}}=有效），不物理删除。
-     * <p>限登录租户的有效记录，本地事务与乐观锁控制；重复删除按不存在处理，不承诺幂等成功。
+{{/softDeletion}}
+{{^softDeletion}}
+     * <p>按契约物理删除。已下发或被引用的记录须先完成业务撤销，不能直接调用通用删除入口。
+{{/softDeletion}}
+     * <p>本地事务与乐观锁控制。重复删除按不存在处理，不承诺幂等成功。
      *
      * @param id 主键
      * @throws ServiceException 当记录不存在
      */
     @Transactional(rollbackFor = Exception.class)
     public void deleteById(String id) {
-        {{Entity}} entity = baseMapper.selectActiveById(id, AuthUtil.getLoginCompanyId());
+        {{Entity}} entity = baseMapper.selectActiveById(id{{#companyScoped}}, AuthUtil.getLoginCompanyId(){{/companyScoped}});
         ServiceAssert.isNotNull(entity, "{{apiDesc}}不存在");
+{{#softDeletion}}
         EntityUtil.setUpdateProp(entity);
-        int deleted = baseMapper.softDeleteAtomic(entity, AuthUtil.getLoginCompanyId());
+        int deleted = baseMapper.softDeleteAtomic(entity{{#companyScoped}}, AuthUtil.getLoginCompanyId(){{/companyScoped}});
+{{/softDeletion}}
+{{^softDeletion}}
+        int deleted = baseMapper.physicalDeleteAtomic(entity{{#companyScoped}}, AuthUtil.getLoginCompanyId(){{/companyScoped}});
+{{/softDeletion}}
         ServiceAssert.isTrue(deleted == 1, "删除失败，数据可能已被其他用户更新");
     }
 {{#exportPresent}}
 
     /**
      * 导出{{apiDesc}}。
-     * <p>按当前租户和查询条件导出；具体序列化格式由业务实现补齐。
+     * <p>按授权范围和查询条件导出；具体序列化格式由业务实现补齐。
      *
      * @param params 查询条件
      * @param response HTTP 响应（业务实现设置 Content-Type 与输出流）
@@ -239,8 +270,10 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
         ServiceAssert.isTrue(ids.size() >= {{batchPolicy.minItems}}, "{{batchPolicy.minItemsMessage}}");
 {{/batchPolicyPresent}}
         ServiceAssert.isTrue(ids.size() <= MAX_BATCH_SIZE, "{{summary}}：去重后单批不能超过1000条");
+{{#companyScoped}}
         String companyId = AuthUtil.getLoginCompanyId();
-        java.util.List<{{Entity}}> loaded = baseMapper.selectActiveByIds(ids, companyId);
+{{/companyScoped}}
+        java.util.List<{{Entity}}> loaded = baseMapper.selectActiveByIds(ids{{#companyScoped}}, companyId{{/companyScoped}});
         ServiceAssert.isTrue(loaded.size() == ids.size(), "{{summary}}失败：记录不存在、已删除或无权限");
 {{#batchPolicyPresent}}
         // 只对请求 ids 对应的已选记录做业务校验；来源：{{batchPolicy.source}}
@@ -280,7 +313,7 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
             entities.add(entity);
         }
         for ({{Entity}} entity : entities) {
-            int updated = baseMapper.updateAtomic(entity, companyId, entity.getRevision());
+            int updated = baseMapper.updateAtomic(entity{{#companyScoped}}, companyId{{/companyScoped}}, entity.getRevision());
             ServiceAssert.isTrue(updated == 1, "{{summary}}失败，数据可能已被其他用户更新");
         }
         java.util.Map<String, Object> result = new java.util.HashMap<>();
@@ -325,7 +358,7 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
         final Integer expectedRevision = request.getExpectedRevision();
         ServiceAssert.isTrue(Objects.nonNull(expectedRevision), "版本号不能为空");
 {{/clientRevision}}
-        {{Entity}} entity = baseMapper.selectActiveById({{idExpression}}, AuthUtil.getLoginCompanyId());
+        {{Entity}} entity = baseMapper.selectActiveById({{idExpression}}{{#companyScoped}}, AuthUtil.getLoginCompanyId(){{/companyScoped}});
         ServiceAssert.isNotNull(entity, "{{apiDesc}}不存在");
 {{#clientRevision}}
         ServiceAssert.isTrue(
@@ -339,7 +372,7 @@ public class {{Entity}}Service extends JhServiceImpl<{{Entity}}Mapper, {{Entity}
 {{/patchLines}}
         EntityUtil.setUpdateProp(entity);
         int updated =
-                baseMapper.updateAtomic(entity, AuthUtil.getLoginCompanyId(), {{revisionExpression}});
+                baseMapper.updateAtomic(entity{{#companyScoped}}, AuthUtil.getLoginCompanyId(){{/companyScoped}}, {{revisionExpression}});
         ServiceAssert.isTrue(updated == 1, "{{summary}}失败，数据可能已被其他用户更新");
 {{/implementationReady}}
 {{^implementationReady}}

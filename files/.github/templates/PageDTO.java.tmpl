@@ -17,7 +17,7 @@ import {{.}};
 
 /**
  * {{apiDesc}}({{Entity}})分页查询 DTO。
- * <p>查询字段全部可选（不加 @NotBlank），按需筛选。
+ * <p>省略分页字段时采用项目默认值。显式传入 null 或越界值将校验失败。筛选条件按查询契约校验。
  *
  * @author wl-skills-bd codegen
  * @since 1.0.0
@@ -32,13 +32,21 @@ public class {{Entity}}PageDTO {
 
     @NotNull(message = "当前页码不能为空")
     @Min(value = 1, message = "当前页码必须大于等于1")
-    @Schema(description = "当前页码", requiredMode = Schema.RequiredMode.REQUIRED, example = "1")
+    @Schema(
+            description = "当前页码",
+            requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+            defaultValue = "{{pageDefaultCurrent}}",
+            example = "{{pageDefaultCurrent}}")
     private Long current = {{pageDefaultCurrent}}L;
 
     @NotNull(message = "每页记录条数不能为空")
     @Min(value = 1, message = "每页记录条数必须大于等于1")
     @Max(value = {{pageMaxSize}}, message = "每页记录条数不能超过{{pageMaxSize}}")
-    @Schema(description = "每页记录条数", requiredMode = Schema.RequiredMode.REQUIRED, example = "{{pageDefaultSize}}")
+    @Schema(
+            description = "每页记录条数",
+            requiredMode = Schema.RequiredMode.NOT_REQUIRED,
+            defaultValue = "{{pageDefaultSize}}",
+            example = "{{pageDefaultSize}}")
     private Long size = DEFAULT_PAGE_SIZE;
 
     {{#queryFields}}

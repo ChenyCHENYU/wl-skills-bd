@@ -453,7 +453,7 @@
       },
       {
         "name": "wls_be_commit",
-        "description": "按 catalog 配置校验 type(scope): 功能点-具体内容。validate 校验单条消息，check 校验 Git range，doctor 检查版本受控 Hook 接入。只读。 所有响应统一支持 response.mode/maxItems/maxBytes；大结果用 response.cursor 续取。",
+        "description": "按 catalog 配置校验 type(scope): message，说明格式由 commit.requireDetailSeparator 决定。validate 校验单条消息，check 校验 Git range，doctor 检查版本受控 Hook 接入。只读。 所有响应统一支持 response.mode/maxItems/maxBytes；大结果用 response.cursor 续取。",
         "write": "readonly",
         "sideEffects": "无写入；校验提交消息、git range 和钩子接入",
         "annotations": {
@@ -472,7 +472,7 @@
     ]
   },
   "cliCommands": {
-    "count": 31,
+    "count": 32,
     "items": [
       {
         "name": "init",
@@ -603,6 +603,14 @@
         "sideEffects": "run 写校验回执但不改源码；baseline plan 只读、apply 确认后写基线"
       },
       {
+        "name": "java",
+        "args": "<setup|doctor|check|prepare> [--target <dir>] [--json] [--hook] [--staged] [--online] [--plan-hash <hash> --confirm] [--allow-production-writes]",
+        "summary": "Java 工程接入、工具预检和源码自查",
+        "execution": "programmatic",
+        "write": "gated",
+        "sideEffects": "setup 预览后确认写入；doctor 只读核对本机入口，--hook 要求钩子已激活；check 仅读取项目；prepare --online 可下载 Maven 依赖"
+      },
+      {
         "name": "commit",
         "args": "<validate|check|doctor> [--target <dir>] [--json] [--file <file>] [--message <text>] [--range <git-range>]",
         "summary": "提交消息、提交范围及本地钩子诊断",
@@ -612,11 +620,11 @@
       },
       {
         "name": "fix",
-        "args": "<advise|plan|apply|policy [plan|apply]> [path] [--target <dir>] [--json] [--rules <B1,B2>] [--module <id>] [--assertions <ids>] [--plan-hash <hash> --confirm] [--allow-production-writes]",
+        "args": "<advise|plan|apply|policy [plan|apply]> [path] [--target <dir>] [--json] [--staged] [--rules <B1,B2>] [--module <id>] [--assertions <ids>] [--plan-hash <hash> --confirm] [--allow-production-writes]",
         "summary": "分级修复建议、计划与确定性写链",
         "execution": "programmatic",
         "write": "gated",
-        "sideEffects": "advise/plan 只读；apply 确认后写白名单修复并复扫"
+        "sideEffects": "advise --staged 只读扫描暂存 Java 并提供修复建议；advise/plan 只读；apply 确认后写白名单修复并复扫"
       },
       {
         "name": "config",

@@ -52,6 +52,8 @@ test("故障原话经 CLI 与 MCP 选择相同技能和规则，不写计划或�
     ["检查配料重量吨转kg，回显差了1000倍", "convention-audit-be", "B26"],
     ["排查同一个请求发两次出现两条记录", "convention-audit-be", "write-readback"],
     ["排查 Mapper 插入列重复", "convention-audit-be", "B26"],
+    ["仅审查 Mapper 更新行数，暂时不生成测试用例", "convention-audit-be", "B18"],
+    ["排查后端幂等性，保存按钮点两次会重复扣库存，再验证测试覆盖", "convention-audit-be", "write-readback"],
     ["Review MyBatis SQL for duplicate columns", "convention-audit-be", "B26"],
     ["看看 MyBatis 双花括号导致的绑定失败", "convention-audit-be", "B26"],
     ["看下后端分页查询数据重复，排序不稳定", "convention-audit-be", "B29"],
@@ -99,9 +101,57 @@ test("历史、只问原因、禁止检查、回归用例和外部执行器不�
   for (const input of ["回顾昨日死锁，本次只检查前端表单", "Run Playwright tests", "排查接口回归失败原因", "只看一下历史上的失败，不执行接口测试"]) {
     assert.equal(read(input).decision.status, "not-applicable", input);
   }
-  for (const input of ["写接口回归用例，覆盖重复提交和异常恢复", "请帮我补一下这个接口的回归用例", "帮忙补个回归测试，保证消息重试不重复落库"]) {
-    assert.equal(read(input).taskId, "generate-tests", input);
-    assert.ok(!read(input).decision.requiredChecks.includes("write-readback"));
+  assert.equal(read("帮忙补个回归测试，保证消息重试不重复落库").taskId, "generate-tests");
+  for (const input of ["写接口回归用例，覆盖重复提交和异常恢复", "请帮我补一下这个接口的回归用例", "为订单接口生成只读回归用例，先别执行"]) {
+    const { decision } = read(input);
+    assert.equal(decision.status, "not-applicable", input);
+    assert.deepEqual(decision.requiredChecks, []);
+    assert.equal(decision.action.checksAllowed, false);
+  }
+});
+
+test("Mapper 更新行数、Spring 重启与幂等诊断均按所需证据路由，不替 Test 运行用例", t => {
+  const root = project(t);
+  const read = (input, targets = []) => runtime.task(root, input, { persist: false, targets });
+  const mapper = read("仅审查 Mapper 更新行数，暂时不生成测试用例");
+  assert.equal(mapper.decision.action.mode, "inspect");
+  assert.deepEqual(mapper.decision.requiredChecks, ["B18", "change-readiness"]);
+  assert.deepEqual(mapper.decision.suggestedTools, ["wls_be_validate"]);
+  assert.match(mapper.notice.reason, /Mapper 写入行数检查/);
+  assert.equal(mapper.mode, "readonly");
+  const log = read("这次只查 Spring 服务为什么重启");
+  assert.equal(log.mode, "readonly");
+  assert.deepEqual(log.decision.requiredChecks, ["runtime-log"]);
+  assert.match(log.notice.reason, /日志路径/);
+  assert.equal(log.executionStatus, "not-executed");
+  assert.ok(!read("排查 Spring 服务为何重启，不查日志").decision.requiredChecks.includes("runtime-log"));
+  assert.ok(!read("如何重启 Spring 服务").decision.requiredChecks.includes("runtime-log"));
+  assert.deepEqual(read("Why did my Spring Boot service restart?").decision.requiredChecks, ["runtime-log"]);
+  const java = "OrderService.java";
+  fs.writeFileSync(path.join(root, java), "class OrderService {}");
+  for (const targets of [[], [java]]) {
+    for (const input of [
+      "排查后端幂等性，保存按钮点两次会重复扣库存，再验证测试覆盖",
+      "先验证测试覆盖，然后排查后端幂等性，保存会重复扣库存",
+      "Check backend idempotency and verify test coverage",
+      "排查后端幂等性并生成接口回归用例",
+    ]) {
+      const { decision, steps, notice } = read(input, targets);
+      assert.equal(decision.status, "matched", input);
+      assert.deepEqual(decision.selectedSkills, ["convention-audit-be"]);
+      assert.ok(decision.requiredChecks.includes("write-readback"));
+      assert.ok(decision.requiredChecks.includes("B18"));
+      assert.ok(!decision.requiredChecks.includes("J8"));
+      assert.match(steps.at(-1), /同一 runId.*Test/);
+      assert.match(notice.reason, /同一 runId.*Test/);
+      assert.equal(decision.action.businessWritesAuthorized, false);
+    }
+    for (const input of ["验证测试覆盖，不排查后端幂等性", "检查后端幂等性测试覆盖", "编写接口回归用例，验证幂等性"]) {
+      const external = read(input, targets);
+      assert.equal(external.decision.status, "not-applicable", input);
+      assert.match(external.notice.reason, /请交由 Test 包/);
+    }
+    assert.equal(read("为订单接口生成 JUnit 单元测试", targets).taskId, "generate-tests");
   }
 });
 
@@ -405,7 +455,10 @@ test("no log scan from a rejected investigation, no schema mutation from an exis
     assert.equal(task.mode, "readonly");
   }
   const declined = runtime.task(root, "排查服务异常重启，不要检查日志", { persist: false });
-  assert.ok(!declined.decision.requiredChecks.includes("runtime-log"));
+  assert.equal(declined.decision.status, "needs-context");
+  assert.deepEqual(declined.decision.requiredChecks, []);
+  assert.equal(declined.decision.action.checksAllowed, false);
+  assert.match(declined.decision.missingInputs[0], /脱敏异常栈/);
 });
 
 test("config ownership is read-only, asks for an actual path and never treats a hint or evidence as an executed approval", t => {

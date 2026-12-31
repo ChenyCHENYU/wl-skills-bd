@@ -43,6 +43,8 @@ wl-skills-bd review run --module <module> --json
 
 ## 受控实现
 
+新增跨系统调用直接按业务条件执行，使用 `activation.mode=always-on`。不添加功能开关、默认关闭项或隐藏跳过路径。核对未发起、已拒绝与结果未知，未执行不得报告成功。已有开关只核实实际效果，不自动改动。
+
 只有描述符提供项目内模板和 recipe 时才能生成：
 
 ```bash
